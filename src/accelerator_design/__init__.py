@@ -1,4 +1,15 @@
-from accelerator_design.config import settings
+"""Accelerator Design: Multi-Agent Hardware Exploration Framework."""
+
+from accelerator_design.core import (
+    BudgetExceededError,
+    BudgetTracker,
+    LLMResponse,
+    LLMService,
+    Settings,
+    TokenUsage,
+    get_openai_client,
+    settings,
+)
 
 
 def main() -> None:
@@ -8,3 +19,16 @@ def main() -> None:
     print(f"Max Evaluations: {settings.max_candidate_evals}")
     print(f"Max Tokens: {settings.max_total_tokens}")
     print(f"Resource Cap (cells): {settings.resource_cap_cells}")
+
+
+__all__ = [
+    "main",
+    "settings",
+    "Settings",
+    "get_openai_client",
+    "LLMService",
+    "LLMResponse",
+    "BudgetTracker",
+    "BudgetExceededError",
+    "TokenUsage",
+]

@@ -83,15 +83,31 @@ These are starter development tests, not formal proof or held-out evaluation.
   start at N+1. Clock periods in the testbench are illustrative, not physical
   timing estimates.
 
-## Files
+## Project Structure
 
-| Path | Purpose |
-| --- | --- |
-| `rtl/dot_product.sv` | Accelerator: edit this to explore architectures |
-| `tests/tb_dot_product.sv` | Test inputs, independent expected sums, protocol checks |
-| `scripts/simulate.py` | Icarus compile/run commands and browser launch |
-| `build/` | Ignored simulation binaries, logs, results and waveforms |
-| `docs/architecture.md` | Broader proposed agent-system architecture |
+```text
+accelerator-design/
+├── docs/                               # Documentation, architecture, and project templates
+│   ├── architecture.md                 # Four-agent system architecture and workflow diagram
+│   └── templates/                      # Conductor specs and Google design doc templates
+├── rtl/                                # Verilog / SystemVerilog hardware source
+│   └── dot_product.sv                  # Baseline sequential dot-product accelerator
+├── scripts/                            # Simulation and evaluation CLI scripts
+│   └── simulate.py                     # Icarus compile/run commands and browser viewer launch
+├── src/accelerator_design/             # Python package: agent framework and evaluation harness
+│   ├── core/                           # Configuration, env loading, OpenAI client, budget tracking
+│   │   ├── config.py
+│   │   └── llm.py
+│   ├── agents/                         # Orchestrator, Designer, Tester, and Benchmarker agents
+│   ├── tools/                          # Deterministic runners: simulation, Yosys synthesis, golden ref
+│   └── baselines/                      # Comparison arms: single-agent and parameter sweep
+├── tests/                              # Test suites
+│   ├── tb_dot_product.sv               # Verilog testbench for baseline accelerator
+│   └── unit/                           # Python unit tests (e.g. pytest tests/unit)
+├── build/                              # Ignored simulation binaries, waveforms (.vcd), and logs
+├── pyproject.toml                      # Project metadata and dependencies (uv)
+└── Four Agent Accelerator Design Proposal.pdf
+```
 
 Icarus runs the simulation; Surfer only displays the resulting waveforms.
 No model API calls are involved. Resource counts, synthesis, protected reference

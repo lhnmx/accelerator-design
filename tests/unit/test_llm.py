@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock, patch
 import pytest
 
-from accelerator_design.llm import (
+from accelerator_design.core import (
     BudgetExceededError,
     BudgetTracker,
     LLMService,
@@ -59,7 +59,7 @@ def test_budget_tracker_enforces_limit() -> None:
     assert "Token budget exceeded" in str(exc_info.value)
 
 
-@patch("accelerator_design.llm.get_openai_client")
+@patch("accelerator_design.core.llm.get_openai_client")
 def test_llm_service_complete_records_usage(mock_get_client: MagicMock) -> None:
     tracker = BudgetTracker(max_total_tokens=10000)
     service = LLMService(tracker=tracker, model="gpt-4o")

@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 # Project root (directory containing pyproject.toml)
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 # Load .env file from project root
 load_dotenv(dotenv_path=PROJECT_ROOT / ".env")

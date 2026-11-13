@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
-from accelerator_design.config import get_openai_client, settings
+from accelerator_design.core.config import get_openai_client, settings
 
 logger = logging.getLogger(__name__)
 
