@@ -1,0 +1,203 @@
+# Accelerator design implementation
+
+This branch adds a runnable evaluation/controller pipeline and three search
+methods. Hardware execution and live model experiments still require validation
+on a machine with the required tools. No performance or multi-agent superiority
+claim follows from the offline tests.
+
+## Scope and decisions
+
+- **Template-based search:** agents choose 1/2/4/8/16/32/64 multiply-accumulate
+  lanes, up to the vector length. The controller generates RTL using one trusted
+  template. All methods receive exactly the same design options. Arbitrary
+  model-generated RTL and shell execution are not enabled.
+- **Icarus retained:** simulation uses Icarus rather than the original proposal's
+  Verilator. Gate counts use a fixed Yosys synthesis/ABC flow. This is an explicit
+  implementation change to the proposed simulator choice.
+- **Common baseline:** the one-lane version of the trusted template is the search
+  baseline. The original visual-demo RTL remains unchanged and has its own
+  integration check. Do not compare resource counts from different baselines.
+- **Result contract:** result is valid on done and stable while idle until the
+  next accepted start/reset. The provided template additionally preserves it
+  during computation. The evaluator does not require this stronger behavior.
+- **Bounded roles:** four-agent mode has four separate bounded message histories.
+  Single-agent mode shares one history across the same tasks. This controls task
+  structure while testing context separation; it is not an unconstrained
+  autonomous single-agent baseline.
+- **No hidden retries:** model transport retries and tool retries are disabled.
+  Malformed candidate proposals consume attempts. Invalid orchestrator actions
+  stop after three failures. Every model request receives a reservation.
+
+These are the planned template fallback and implementation choices, not evidence
+that any real comparison has already run.
+
+## Setup
+
+Use the repository's Python 3.14 / uv environment for normal development:
+
+```sh
+brew install icarus-verilog yosys uv
+uv sync
+```
+
+The offline pipeline itself uses only the Python standard library and was also
+checked with Python 3.11. Live runs lazily import the existing OpenAI dependency.
+Configuration reads environment variables; .env files are no longer loaded
+implicitly. Do not commit credentials.
+
+Run from this checkout. The commands below write ignored files under
+`build/merge-minds/`. No model API calls occur in these commands:
+
+```sh
+uv run python scripts/check.py --team merge-minds
+uv run python scripts/check.py --team merge-minds --require-hardware
+
+uv run accelerator-design evaluate --team merge-minds --length 16 --rtl rtl/dot_product.sv
+uv run accelerator-design run --team merge-minds --method scripted --length 16 --candidates 2
+uv run accelerator-design run --team merge-minds --method sweep --length 16 --candidates 4
+uv run accelerator-design compare --team merge-minds --methods sweep --lengths 16 --repetitions 1 --candidates 4
+```
+
+Without uv, the standard-library path is:
+
+```sh
+python3 scripts/check.py --team merge-minds
+PYTHONPATH=src python3 -m accelerator_design run --team merge-minds --method sweep
+```
+
+The scripted method is a deterministic plumbing demo, not an LLM result. The
+`evaluate --rtl` command accepts trusted human-owned local RTL only; its lexical
+checks are not a security sandbox for arbitrary hostile hardware source.
+
+## Implementation map
+
+| Module | Responsibility |
+| --- | --- |
+| `baselines/templates.py` | Trusted lane configurations and RTL generation |
+| `tools/reference.py` | Exact Python answers, input validation, protected testbench |
+| `tools/process.py` | Credential-free children, process-group timeout, CPU/log limits |
+| `tools/evaluator.py` | Source policy, simulation, fixed Yosys synthesis, gate counts |
+| `core/records.py` | Canonical hashes, candidate snapshots, atomic records |
+| `core/controller.py` | Attempt accounting, repair parents, feasibility, selection |
+| `core/llm.py` | Per-call token/cost reservations and provider usage reconciliation |
+| `agents/methods.py` | Four contexts, shared single context, sweep, scripted demo |
+| `experiments.py` | Selection freeze, held-out execution, full-denominator summaries |
+| `cli.py` | Team-scoped commands and explicit live-run configuration |
+
+## Evaluation and selection
+
+Each candidate must pass signed arithmetic and handshake tests. The harness
+detects completion rather than assuming N cycles. It checks positive fixed
+latency, changing external inputs, starts while busy (including the completion
+edge), reset priority/cancellation, one-cycle done, idle stability, and acceptance
+of a second transaction at L+1.
+
+Tester-generated cases contain input vectors only. The trusted Python reference
+supplies the answers. The initial implementation does not let the tester create
+new protocol actions; protocol scenarios belong to the fixed harness.
+
+Only passing candidates advance to synthesis. The fixed synthesis flow flattens
+the design and runs Yosys checks. The parser rejects unknown modules, black boxes,
+latches and unsupported/unmapped cell types. It reports generic gate-level
+cells, including storage/control, plus a cell-type breakdown. Compilation
+warnings fail the gate. This is not formal equivalence or comprehensive static
+lint for arbitrary SystemVerilog.
+
+The cap is `ceil(alpha * baseline_cells)`. The default alpha=4 is provisional,
+not pilot-derived. The controller minimizes cycle latency under that cap and
+keeps the incumbent on ties. Invalid/malformed/duplicate proposals consume
+candidate attempts; exact passing duplicates can reuse cached measurements.
+Repairs name a recorded failed source; exploration starts from the incumbent.
+Baseline validation is outside the candidate count, but its time and tool calls
+are included in run accounting.
+
+Source, suite, supplemental cases, tool versions and evaluation configuration
+are hashed. Changed source or settings invalidate evidence. Tool absence,
+compile failure, timeout, incorrect behavior and invalid synthesis produce
+explicit failure records rather than zero-valued measurements.
+
+## Live model runs: explicit configuration required
+
+Confirm the provider, model, prices and per-run/total spending limits with the
+team before running live experiments. This implementation supports OpenAI chat
+completions with text messages and `max_completion_tokens`. Select a model that
+supports that interface and temperature; unsupported responses fail visibly.
+No model has been selected or tested on this branch.
+
+Live commands require `--live --provider openai --model MODEL`, plus:
+
+- `--dollars-per-run AMOUNT`
+- `--input-usd-per-million RATE --output-usd-per-million RATE`
+- `--tokens COUNT --completion-tokens COUNT`
+- `--total-dollar-limit AMOUNT` for a comparison containing agent methods
+
+The API key must be supplied through `OPENAI_API_KEY`. Do not put it in arguments.
+The comparison refuses to start if the sum of scheduled per-run dollar caps
+exceeds its explicit total limit.
+
+Token reservations use a conservative UTF-8 byte allowance plus message framing
+and a bounded completion allowance. They are estimates, not a provider-certified
+token bound for every model. An unexpected usage overrun stops further calls but
+preserves the completed response. Missing usage and failed calls retain the full
+reservation and stop further inference. Exact budget exhaustion preserves the
+last response. Estimates do not represent provider-reported monetary charges.
+
+Each run has a fresh budget and fresh contexts. SDK retries are disabled, and all
+roles charge the shared run budget. The provider request timeout is bounded by
+the run's remaining wall time. Tool processes receive a restricted environment
+without API keys. This is not an OS network sandbox; agents have no tools capable
+of submitting executable source, filesystem paths or shell commands.
+
+## Comparison protocol
+
+The default matrix is three lengths, five repetitions and three methods (45
+scheduled runs). Methods are interleaved within each repetition. All sweep
+repetitions are retained explicitly, including repeated exhaustive sweeps, so
+matched development seeds remain easy to inspect. A sweep receives no model
+tokens or inference cost.
+
+A comparison records its settings before execution. All selected sources and run
+records are frozen before any held-out evaluation begins. By default, a new
+held-out random seed is created only after this freeze; an explicit reproduction
+seed is allowed but must differ from every development seed. Held-out results
+never return to an optimization agent. Failures permit no repair or replacement.
+Incomplete held-out execution blocks automatic reruns.
+
+The summary reports all scheduled runs, held-out validity counts, termination
+statuses, medians/min/max of valid latency/resources/improvement, and usage/cost/
+runtime over all runs. Inspect the per-attempt records for failures and progress.
+Tool/baseline/cap drift or mismatched agent inference settings invalidates the
+comparison. A held-out tool-version change also invalidates that result.
+
+Cycles and generic gate counts do not establish clock frequency, physical area,
+energy or elapsed hardware speed. Template search is deliberately small; an
+exhaustive sweep can identify the best configuration. Any agent advantage must
+therefore concern limited-budget search efficiency/reliability, not novelty
+beyond the template.
+
+## Files and reproducibility
+
+Each run directory contains `run.json` and read-only candidate snapshots.
+The adjacent tools directory contains compiler/simulator/synthesis logs,
+testbenches, netlists and individual `result.json` records. Comparisons also save
+`plan.json`, `selection_manifest.json`, `heldout.json`, and `summary.json`.
+Do not commit generated cases, logs, netlists or raw model conversations.
+
+The binaries are recorded by version, not installed or globally pinned by this
+project. Freeze a real environment and pilot configuration before collecting
+comparison evidence. Porting to another Yosys version can introduce new mapped
+cell types; review the allowlist rather than silently accepting unknown types.
+
+## Remaining validation and delivery
+
+1. Install Icarus/Yosys and run `scripts/check.py --require-hardware`.
+2. Run the scripted demo and parameter sweep, then inspect actual cycle/cell data.
+3. Confirm model/provider/prices/spending and run a small live pilot.
+4. Freeze alpha, budgets and the experiment matrix; run the comparison.
+5. Create final figures/demo material from measured results and record human
+   contributions. Neither a benchmark report nor final presentation is fabricated
+   from the offline test doubles.
+
+The original README's starter description and AGENTS.md's proposal-stage notes
+are historical; this file describes the added implementation without rewriting
+those existing documents.
