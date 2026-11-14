@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import selectors
 import signal
 import subprocess
 import time
@@ -16,12 +17,16 @@ class ToolError(RuntimeError):
 
 
 class ToolRunner:
-    def __init__(self, seconds=600, max_calls=200):
+    def __init__(self, seconds=3600, max_calls=200):
         self.deadline = time.monotonic() + seconds
         self.max_calls = max_calls
         self.calls = 0
 
-    def run(self, command, cwd, timeout, label):
+    def run(self, command, cwd, timeout, label, *, max_log_bytes=16*1024*1024,
+            max_artifact_bytes=128*1024*1024):
+        if any(type(value) is not int or value < 1
+               for value in (max_log_bytes, max_artifact_bytes)):
+            raise ValueError("Output limits must be positive byte counts")
         if self.calls >= self.max_calls:
             raise ToolError("tool_budget", "Tool call budget exhausted")
         remaining = self.deadline - time.monotonic()
@@ -36,28 +41,66 @@ class ToolRunner:
 
         def limits():
             import resource
-            resource.setrlimit(resource.RLIMIT_FSIZE, (16*1024*1024, 16*1024*1024))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (max_artifact_bytes, max_artifact_bytes))
             cpu = max(1, math.ceil(timeout)+1)
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+
+        def stop(child):
+            if os.name == "posix":
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            elif child.poll() is None:
+                child.kill()
+            child.wait()
 
         try:
             with log.open("wb") as output:
                 child = subprocess.Popen(command, cwd=cwd, env=env,
                                          stdin=subprocess.DEVNULL,
-                                         stdout=output, stderr=subprocess.STDOUT,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          start_new_session=True,
                                          preexec_fn=limits if os.name == "posix" else None)
+                deadline = time.monotonic() + timeout
+                written = 0
                 try:
-                    child.wait(timeout=timeout)
-                except subprocess.TimeoutExpired:
-                    if os.name == "posix":
-                        os.killpg(child.pid, signal.SIGKILL)
-                    else:
-                        child.kill()
-                    child.wait()
-                    raise ToolError("tool_timeout", f"{label} exceeded {timeout:.2f}s")
-            text = log.read_bytes()[-65536:].decode(errors="replace")
+                    # Drain output while waiting: logs have an independent bound,
+                    # while RLIMIT_FSIZE applies to files written by the tool.
+                    with selectors.DefaultSelector() as selector:
+                        selector.register(child.stdout, selectors.EVENT_READ)
+                        while selector.get_map() or child.poll() is None:
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise ToolError("tool_timeout", f"{label} exceeded {timeout:.2f}s")
+                            for key, _ in selector.select(min(remaining, 0.1)):
+                                chunk = os.read(key.fileobj.fileno(), 65536)
+                                if not chunk:
+                                    selector.unregister(key.fileobj)
+                                    continue
+                                available = max_log_bytes - written
+                                output.write(chunk[:available])
+                                written += min(len(chunk), available)
+                                if len(chunk) > available:
+                                    raise ToolError("log_limit", f"{label} exceeded {max_log_bytes} log bytes")
+                        child.wait()
+                except BaseException:
+                    stop(child)
+                    raise
+                finally:
+                    child.stdout.close()
+            with log.open("rb") as output:
+                output.seek(max(0, log.stat().st_size - 65536))
+                text = output.read().decode(errors="replace")
             if child.returncode:
+                # Some tools handle EFBIG and exit normally with a failure code
+                # instead of being terminated directly by SIGXFSZ.
+                size_limited = (os.name == "posix" and child.returncode == -signal.SIGXFSZ)
+                size_limited = size_limited or any(
+                    path != log and path.is_file() and path.stat().st_size >= max_artifact_bytes
+                    for path in cwd.rglob("*"))
+                if size_limited:
+                    raise ToolError("artifact_limit", f"{label} reached the {max_artifact_bytes}-byte file limit")
                 raise ToolError(label + "_failed", text[-8000:])
             return text
         except OSError as error:

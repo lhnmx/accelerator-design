@@ -1,0 +1,27 @@
+"""A failing hardware subtest must never be reported as validated hardware."""
+import importlib.util
+import io
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("check_script", Path(__file__).resolve().parents[2]/"scripts/check.py")
+check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check)
+
+
+class ValidationReportTests(unittest.TestCase):
+    def test_multiple_subtest_failures_count_one_unsuccessful_method(self):
+        class Sample(unittest.TestCase):
+            def test_pass(self):
+                pass
+
+            def test_failures(self):
+                for i in range(3):
+                    with self.subTest(i=i):
+                        self.fail("injected")
+
+        result = unittest.TextTestRunner(stream=io.StringIO(), resultclass=check.CountingResult).run(
+            unittest.defaultTestLoader.loadTestsFromTestCase(Sample))
+        self.assertEqual(check.suite_summary(result),
+                         {"run": 2, "passed": 1, "failures": 3, "errors": 0, "skipped": 0})
+        self.assertFalse(check.hardware_validated(result))

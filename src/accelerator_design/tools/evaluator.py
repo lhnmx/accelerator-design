@@ -21,6 +21,10 @@ class EvaluationConfig:
     random_cases: int = 100
     cycle_limit: int = 256
     tool_timeout: float = 60
+    synthesis_timeout: float = 300
+    max_log_bytes: int = 16*1024*1024
+    max_artifact_bytes: int = 128*1024*1024
+    synthesis_flow: str = "bounded"
     iverilog: str = "iverilog"
     vvp: str = "vvp"
     yosys: str = "yosys"
@@ -30,8 +34,13 @@ class EvaluationConfig:
             raise ValueError("Unsupported length")
         if not 1 <= self.random_cases <= 10000 or not 1 <= self.cycle_limit <= 10000:
             raise ValueError("Invalid test bounds")
-        if not 0 < self.tool_timeout <= 3600:
+        if not 0 < self.tool_timeout <= 3600 or not 0 < self.synthesis_timeout <= 3600:
             raise ValueError("Invalid tool timeout")
+        if any(type(value) is not int or not 1 <= value <= 1024*1024*1024
+               for value in (self.max_log_bytes, self.max_artifact_bytes)):
+            raise ValueError("Output limits must be positive byte counts, at most 1 GiB")
+        if self.synthesis_flow not in ("bounded", "standard"):
+            raise ValueError("Unknown synthesis flow")
 
 
 def validate_source(source):
@@ -91,6 +100,11 @@ class Evaluator:
         self.executables = {}
         self.config_hash = None
 
+    def run_tool(self, command, cwd, timeout, label):
+        return self.runner.run(command, cwd, timeout, label,
+                               max_log_bytes=self.config.max_log_bytes,
+                               max_artifact_bytes=self.config.max_artifact_bytes)
+
     def initialize(self):
         if self.config_hash:
             return
@@ -100,7 +114,7 @@ class Evaluator:
                 raise ToolError("infrastructure_error", f"Missing executable: {getattr(self.config, name)}")
             self.executables[name] = str(Path(executable).resolve())
             flag = "-V"
-            output = self.runner.run([executable, flag], self.root, self.config.tool_timeout,
+            output = self.run_tool([executable, flag], self.root, self.config.tool_timeout,
                                      "version_" + name)
             self.versions[name] = output.strip()[:4000]
         files = ("evaluator.py", "reference.py", "process.py")
@@ -114,6 +128,7 @@ class Evaluator:
         job = self.root / (source_hash[:12] + "-" + uuid.uuid4().hex[:8])
         job.mkdir()
         result = {"status": "pending", "candidate_hash": source_hash, "config_hash": None,
+                  "evaluation_settings": asdict(self.config),
                   "supplemental_hash": None, "latency": None, "interval": None,
                   "resources": None, "cell_types": {}, "artifacts": str(job),
                   "length": self.config.length}
@@ -128,13 +143,13 @@ class Evaluator:
             result["suite_hash"] = digest(harness)
             (job / "candidate.sv").write_text(source)
             (job / "tb.sv").write_text(harness)
-            compile_log = self.runner.run(
+            compile_log = self.run_tool(
                 [self.executables["iverilog"], "-g2012", "-Wall", "-s", "tb", "-o",
                  "simulation.vvp", "candidate.sv", "tb.sv"],
                 job, self.config.tool_timeout, "compile")
             if re.search(r"warning:", compile_log, re.I):
                 raise ToolError("lint_failed", compile_log[-8000:])
-            simulation = self.runner.run([self.executables["vvp"], "simulation.vvp"], job,
+            simulation = self.run_tool([self.executables["vvp"], "simulation.vvp"], job,
                                          self.config.tool_timeout, "simulate")
             matches = re.findall(r"^EVAL_PASS latency=(\d+) interval=(\d+) cases=(\d+)$",
                                  simulation, re.M)
@@ -145,12 +160,18 @@ class Evaluator:
                 raise ToolError("simulate_failed", "Invalid harness measurement")
             result.update(latency=latency, interval=interval, arithmetic_cases=count)
             if synthesize:
+                # Avoid the version-dependent default ABC SAT sweeping script.
+                # All methods use the same explicit generic gate mapping flow.
+                mapping = ("synth -top dot_product -flatten -noabc\n"
+                           'abc -script "+strash;dretime;map"\nopt -fast\n'
+                           if self.config.synthesis_flow == "bounded" else
+                           "synth -top dot_product -flatten\n")
                 flow = (f"read_verilog -sv candidate.sv\n"
                         f"hierarchy -check -top dot_product -chparam N {self.config.length}\n"
-                        "synth -top dot_product -flatten\ncheck -assert\nwrite_json netlist.json\n")
+                        + mapping + "check -assert\nwrite_json netlist.json\n")
                 (job / "synthesis.ys").write_text(flow)
-                self.runner.run([self.executables["yosys"], "-s", "synthesis.ys"],
-                                job, self.config.tool_timeout, "synthesize")
+                self.run_tool([self.executables["yosys"], "-s", "synthesis.ys"],
+                              job, self.config.synthesis_timeout, "synthesize")
                 counts = resource_counts(json.loads((job / "netlist.json").read_text()))
                 result.update(resources=sum(counts.values()), cell_types=counts,
                               synthesis_flow_hash=digest(flow))

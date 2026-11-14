@@ -58,6 +58,8 @@ class FeedbackTests(unittest.TestCase):
 
     def test_tool_failures_and_budget_exhaustion_have_distinct_statuses(self):
         for status, expected in (("infrastructure_error", "infrastructure_failed"),
+                                 ("artifact_limit", "infrastructure_failed"),
+                                 ("log_limit", "infrastructure_failed"),
                                  ("wall_timeout", "budget_stopped"),
                                  ("tool_budget", "budget_stopped")):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:

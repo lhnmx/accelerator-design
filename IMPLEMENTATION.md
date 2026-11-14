@@ -1,9 +1,9 @@
 # Accelerator design implementation
 
 This branch adds a runnable evaluation/controller pipeline and three search
-methods. Hardware execution and live model experiments still require validation
-on a machine with the required tools. No performance or multi-agent superiority
-claim follows from the offline tests.
+methods. Local hardware simulation, synthesis and a complete template sweep have
+been validated as recorded below. Live model experiments remain unvalidated.
+Offline tests and sweep results do not establish multi-agent superiority.
 
 ## Scope and decisions
 
@@ -98,6 +98,31 @@ checks are not a security sandbox for arbitrary hostile hardware source.
 | `cli.py` | Team-scoped commands and explicit live-run configuration |
 
 ## Evaluation and selection
+
+Tool limits are recorded in evaluation settings and included in the evidence
+hash. Compilation, simulation and version queries default to 60 seconds each;
+synthesis has a separate 300-second allowance (`--synthesis-timeout`). Each run
+defaults to a 3600-second wall budget (`--wall-seconds`), which still bounds all
+commands and inference. Hardware validation and comparison sweeps should run
+sequentially to avoid contention affecting timeouts.
+
+The default `--synthesis-flow bounded` uses `synth -noabc`, followed by the
+explicit ABC script `strash; dretime; map`, cleanup and structural checks.
+This replaces the installed Yosys default ABC script, whose `&fraig -x` SAT
+sweeping stage timed out on the 16-lane template even with a 300-second budget.
+The script still maps to generic gates; it does not establish optimal area or
+physical timing. `--synthesis-flow standard` retains the original `synth` flow
+for reproduction. All methods in a comparison must use the same flow and limits.
+The chosen flow and script hash are recorded. Regenerate all baselines and caps
+when changing flows; gate counts from different flows must not be mixed.
+
+The parent process drains and caps each tool log at 16 MiB (`--max-log-mib`).
+On POSIX, generated files have a separate 128 MiB per-file limit
+(`--max-artifact-mib`); this allows large Yosys JSON netlists without permitting
+unbounded logs. These are per-file bounds, not an aggregate disk quota.
+`log_limit` and `artifact_limit` are explicit infrastructure failures, never
+RTL repair requests. Changing these limits invalidates cached evaluation
+evidence. Old comparison directories are retained; reruns create new directories.
 
 Each candidate must pass signed arithmetic and handshake tests. The harness
 detects completion rather than assuming N cycles. It checks positive fixed
@@ -228,13 +253,40 @@ project. Freeze a real environment and pilot configuration before collecting
 comparison evidence. Porting to another Yosys version can introduce new mapped
 cell types; review the allowlist rather than silently accepting unknown types.
 
+## Local validation (2026-11-14)
+
+Python 3.14.10, Icarus 13.0 and Yosys 0.71+post were used. The required-hardware
+check passed 4 unit tests, 61 offline tests and all 5 integration test methods,
+including all 18 legal length/lane combinations. The four configurations that
+previously failed passed with the bounded mapping flow and larger artifact cap.
+The largest netlist in the fresh sweep was 24,779,977 bytes, above the old 16 MiB
+limit and below the new 128 MiB limit.
+
+The fresh sweep used the documented defaults, alpha=4, seed=2026, 100 random
+development cases, one repetition, and six candidate attempts per length.
+All 18 configurations completed simulation and synthesis; all three selected
+designs passed held-out validation. Over-cap designs were measured but excluded
+from selection. No model calls were made.
+
+| Vector length | Selected lanes | Latency (cycles) | Generic cells | Resource cap |
+| --- | --- | --- | --- | --- |
+| 16 | 8 | 2 | 6,480 | 8,880 |
+| 32 | 8 | 4 | 7,228 | 11,984 |
+| 64 | 16 | 4 | 14,115 | 18,092 |
+
+Local evidence is in `build/merge-minds/validation.json`,
+`build/merge-minds/bounded-recheck-b5fd246dbf64/summary.json`, and
+`build/merge-minds/compare-3ddbf1d67b2a/`. These generated files are ignored by
+Git. Earlier comparison directories remain available. Their standard-flow gate
+counts must not be combined with this bounded-flow baseline. These are results
+within the finite template space, not physical timing/area or an agent comparison.
+
 ## Remaining validation and delivery
 
-1. Install Icarus/Yosys and run `scripts/check.py --require-hardware`.
-2. Run the scripted demo and parameter sweep, then inspect actual cycle/cell data.
-3. Confirm model/provider/prices/spending and run a small live pilot.
-4. Freeze alpha, budgets and the experiment matrix; run the comparison.
-5. Create final figures/demo material from measured results and record human
+1. Confirm model/provider/prices/spending and run a small live pilot.
+2. Freeze the synthesis flow, alpha, budgets and experiment matrix; run the
+   matched sweep/single-agent/four-agent comparison.
+3. Create final figures/demo material from measured results and record human
    contributions. Neither a benchmark report nor final presentation is fabricated
    from the offline test doubles.
 

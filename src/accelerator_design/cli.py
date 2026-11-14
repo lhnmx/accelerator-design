@@ -30,7 +30,11 @@ def parser():
         cmd.add_argument("--random-cases", type=int, default=100)
         cmd.add_argument("--cycle-limit", type=int, default=256)
         cmd.add_argument("--tool-timeout", type=float, default=60)
-        cmd.add_argument("--wall-seconds", type=float, default=600)
+        cmd.add_argument("--synthesis-timeout", type=float, default=300)
+        cmd.add_argument("--synthesis-flow", choices=("bounded", "standard"), default="bounded")
+        cmd.add_argument("--max-log-mib", type=int, default=16)
+        cmd.add_argument("--max-artifact-mib", type=int, default=128)
+        cmd.add_argument("--wall-seconds", type=float, default=3600)
         cmd.add_argument("--tool-calls", type=int, default=200)
         cmd.add_argument("--iverilog", default="iverilog")
         cmd.add_argument("--vvp", default="vvp")
@@ -68,6 +72,10 @@ def evaluation_config(args, length=None, seed=None):
                             seed=args.seed if seed is None else seed,
                             random_cases=args.random_cases, cycle_limit=args.cycle_limit,
                             tool_timeout=args.tool_timeout,
+                            synthesis_timeout=args.synthesis_timeout,
+                            synthesis_flow=args.synthesis_flow,
+                            max_log_bytes=args.max_log_mib*1024*1024,
+                            max_artifact_bytes=args.max_artifact_mib*1024*1024,
                             iverilog=args.iverilog, vvp=args.vvp, yosys=args.yosys)
 
 

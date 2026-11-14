@@ -35,10 +35,13 @@ def freeze_manifest(root, runs, planned):
         if data["baseline"] and data["baseline"]["status"] == "pass":
             baseline = data["baseline"]
             signature = (baseline["candidate_hash"], baseline["latency"], baseline["resources"],
-                         data["resource_cap"], baseline.get("tool_versions"))
+                         data["resource_cap"], baseline.get("tool_versions"),
+                         baseline.get("synthesis_flow_hash"),
+                         {k: v for k, v in baseline.get("evaluation_settings", {}).items()
+                          if k != "seed"})
             length = data["config"]["length"]
             if length in common_baselines and common_baselines[length] != signature:
-                raise ValueError("Comparison baseline, tools or resource cap changed across methods")
+                raise ValueError("Comparison baseline, tools, evaluation settings or resource cap changed across methods")
             common_baselines[length] = signature
         inference = data.get("inference_settings")
         if inference is not None:

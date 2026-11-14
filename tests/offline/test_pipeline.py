@@ -392,6 +392,22 @@ class ExperimentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 heldout(manifest, EvaluationConfig(), 10, FakeEvaluator)
 
+    def test_mixed_synthesis_evidence_cannot_freeze(self):
+        for field, values in (("synthesis_flow_hash", ("flow-a", "flow-b")),
+                              ("evaluation_settings", ({"synthesis_timeout": 60},
+                                                       {"synthesis_timeout": 300}))):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                paths = [self.create_run(root, "first"), self.create_run(root, "second")]
+                for path, value in zip(paths, values):
+                    run = json.loads(path.read_text())
+                    run["baseline"][field] = value
+                    run.pop("selection_digest")
+                    run["selection_digest"] = digest(run)
+                    write_json(path, run)
+                with self.assertRaisesRegex(ValueError, "evaluation settings"):
+                    freeze_manifest(root, paths, [{"method": "sweep", "length": 16}]*2)
+
     def test_changed_selection_blocks_all_holdout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

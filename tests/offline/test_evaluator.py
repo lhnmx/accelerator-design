@@ -17,9 +17,11 @@ class Runner:
         self.marker = "EVAL_PASS latency=8 interval=9 cases=9\n"
         self.kind = "$_AND_"
         self.compile_output = ""
+        self.limits = {}
 
-    def run(self, command, cwd, timeout, label):
+    def run(self, command, cwd, timeout, label, **limits):
         self.calls.append(label)
+        self.limits[label] = {"timeout": timeout, **limits}
         if self.failure == label:
             raise ToolError(label+"_failed", "injected failure")
         if label.startswith("version_"):
@@ -99,6 +101,26 @@ class EvaluatorTests(unittest.TestCase):
             result = self.evaluate(tmp, runner, source=render(2)+"\ninitial $finish;")
             self.assertEqual(runner.calls, [])
             self.assertNotEqual(result["status"], "pass")
+
+    def test_synthesis_uses_separate_limit_and_all_limits_bind_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = Runner()
+            first = self.evaluate(tmp, runner)
+            self.assertEqual(runner.limits["simulate"]["timeout"], 60)
+            self.assertEqual(runner.limits["synthesize"]["timeout"], 300)
+            self.assertEqual(runner.limits["synthesize"]["max_artifact_bytes"], 128*1024*1024)
+            for change in ({"synthesis_timeout": 301}, {"max_log_bytes": 1024},
+                           {"max_artifact_bytes": 64*1024*1024}, {"synthesis_flow": "standard"}):
+                with self.subTest(change=change):
+                    second = self.evaluate(tmp, Runner(), EvaluationConfig(random_cases=1, **change))
+                    self.assertNotEqual(first["config_hash"], second["config_hash"])
+
+    def test_invalid_output_and_synthesis_limits_are_rejected(self):
+        for change in ({"synthesis_timeout": 0}, {"synthesis_timeout": float("nan")},
+                       {"max_log_bytes": 0}, {"max_artifact_bytes": -1},
+                       {"max_artifact_bytes": True}, {"synthesis_flow": "unknown"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                EvaluationConfig(**change)
 
 
 if __name__ == "__main__":

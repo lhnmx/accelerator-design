@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run offline/unit/hardware tests and save an explicit validation summary."""
 import argparse
-import io
 import json
 import platform
 from pathlib import Path
@@ -11,6 +10,25 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+
+
+class CountingResult(unittest.TextTestResult):
+    """Count successful test methods correctly when subtests fail."""
+    passed = 0
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.passed += 1
+
+
+def suite_summary(result):
+    return {"run": result.testsRun, "failures": len(result.failures),
+            "errors": len(result.errors), "skipped": len(result.skipped),
+            "passed": result.passed}
+
+
+def hardware_validated(result):
+    return result.wasSuccessful() and not result.skipped and result.passed > 0
 
 
 def main():
@@ -25,14 +43,12 @@ def main():
     success = True
     for name in ("unit", "offline", "integration"):
         suite = unittest.TestLoader().discover(str(ROOT / "tests" / name))
-        stream = io.StringIO()
-        result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
-        print(name + ":\n" + stream.getvalue())
-        results[name] = {"run": result.testsRun, "failures": len(result.failures),
-                         "errors": len(result.errors), "skipped": len(result.skipped),
-                         "passed": result.testsRun-len(result.failures)-len(result.errors)-len(result.skipped)}
+        print(name + ":", flush=True)
+        result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2,
+                                         resultclass=CountingResult).run(suite)
+        results[name] = suite_summary(result)
         success = success and result.wasSuccessful()
-    hardware = results["integration"]["skipped"] == 0 and results["integration"]["passed"] > 0
+    hardware = hardware_validated(result)
     report = {"python": platform.python_version(), "suites": results,
               "hardware_validated": hardware,
               "tools": {name: shutil.which(name) for name in ("iverilog", "vvp", "yosys")},

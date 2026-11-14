@@ -24,7 +24,7 @@ class RunConfig:
     length: int = 16
     candidate_limit: int = 6
     alpha: float = 4.0
-    wall_seconds: float = 600
+    wall_seconds: float = 3600
     max_invalid_actions: int = 3
     model_timeout: float = 60
 
@@ -190,6 +190,8 @@ class Controller:
                     # Infrastructure and global budget failures cannot be repaired
                     # by changing RTL. Stop before spending tokens on diagnosis.
                     terminal_statuses = {"infrastructure_error": "infrastructure_failed",
+                                         "artifact_limit": "infrastructure_failed",
+                                         "log_limit": "infrastructure_failed",
                                          "wall_timeout": "budget_stopped",
                                          "tool_budget": "budget_stopped"}
                     if result["status"] in terminal_statuses:

@@ -15,7 +15,7 @@ AVAILABLE = all(shutil.which(tool) for tool in ("iverilog", "vvp", "yosys"))
 class HardwareTests(unittest.TestCase):
     def evaluate(self, source, length=16):
         root = Path(self.temp.name)
-        config = EvaluationConfig(length=length, random_cases=20, tool_timeout=120)
+        config = EvaluationConfig(length=length, random_cases=20)
         return Evaluator(root, config, ToolRunner(600)).evaluate(source)
 
     def setUp(self):
