@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from accelerator_design.baselines.templates import render
+from accelerator_design.baselines.templates import legal_lanes, render
 from accelerator_design.tools.evaluator import EvaluationConfig, Evaluator
 from accelerator_design.tools.process import ToolRunner
 
@@ -22,9 +22,9 @@ class HardwareTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
-    def test_baseline_and_faster_design_all_lengths(self):
+    def test_every_legal_lane_count_all_lengths(self):
         for length in (16, 32, 64):
-            for lanes in (1, 2, 4):
+            for lanes in legal_lanes(length):
                 with self.subTest(length=length, lanes=lanes):
                     result = self.evaluate(render(lanes), length)
                     self.assertEqual(result["status"], "pass", result)

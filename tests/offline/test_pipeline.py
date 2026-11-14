@@ -202,6 +202,9 @@ class SequenceMethod:
     def interpret(self, state):
         return {"interpretation": "offline"}
 
+    def diagnose(self, state):
+        return {"diagnosis": "offline evaluation failure", "recommendation": "try another lane count"}
+
 
 class ControllerTests(unittest.TestCase):
     def run_case(self, directory, lanes, limit=None, evaluator=None, actions=None):

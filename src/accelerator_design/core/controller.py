@@ -144,10 +144,10 @@ class Controller:
                         feedback = None
                     elif action.get("action") == "repair":
                         failed = [r for r in self.records if r.get("candidate_hash") == parent
-                                  and r.get("result", {}).get("status") not in (None, "pass")]
+                                  and r.get("repairable", False)]
                         if not failed:
-                            raise ValueError("Repair requires a recorded failed parent")
-                        feedback = failed[-1]["result"]
+                            raise ValueError("Repair requires a recorded failed or over-cap parent")
+                        feedback = failed[-1]["feedback"]
                     else:
                         raise ValueError("Invalid action")
                 except (ValueError, TypeError, KeyError) as error:
@@ -156,11 +156,12 @@ class Controller:
                     self.checkpoint()
                     if invalid_actions >= self.config.max_invalid_actions:
                         reason = "invalid_action_limit"
+                        self.data["status"] = "run_failed"
                         break
                     continue
                 invalid_actions = 0
                 attempt = {"number": len(self.records)+1, "parent_hash": parent,
-                           "action": action, "started_at": now()}
+                           "action": action, "started_at": now(), "repairable": False}
                 self.records.append(attempt)  # Charge before proposing, including malformed replies.
                 self.checkpoint()
                 try:
@@ -186,18 +187,50 @@ class Controller:
                     if improved:
                         self.best = result
                     self.checkpoint()  # Keep verified improvement even if interpretation fails.
+                    # Infrastructure and global budget failures cannot be repaired
+                    # by changing RTL. Stop before spending tokens on diagnosis.
+                    terminal_statuses = {"infrastructure_error": "infrastructure_failed",
+                                         "wall_timeout": "budget_stopped",
+                                         "tool_budget": "budget_stopped"}
+                    if result["status"] in terminal_statuses:
+                        reason = result["status"]
+                        self.data["status"] = terminal_statuses[reason]
+                        break
+                    if result["status"] == "pass" and not eligible:
+                        reason = "invalid_evaluation_evidence"
+                        self.data["status"] = "infrastructure_failed"
+                        break
+                    if not feasible:
+                        failure = {"kind": "resource_cap_exceeded" if eligible else "evaluation_failed",
+                                   "evaluation": result, "resource_cap": self.cap}
+                        if eligible:
+                            failure["excess_resources"] = result["resources"] - self.cap
+                        attempt.update(repairable=True, feedback=failure)
+                        self.checkpoint()  # Preserve failure evidence if diagnosis cannot finish.
+                        try:
+                            diagnosis = self.guarded_call(self.method.diagnose, {
+                                "length": self.config.length, "candidate_hash": candidate,
+                                "candidate_source": source, "cases": cases, "feedback": failure})
+                            if (not isinstance(diagnosis, dict) or any(
+                                    not isinstance(diagnosis.get(key), str)
+                                    for key in ("diagnosis", "recommendation"))):
+                                raise ValueError("Invalid post-evaluation diagnosis")
+                            failure["tester_diagnosis"] = diagnosis
+                        except (ValueError, TypeError, KeyError) as error:
+                            # Malformed commentary must not discard measured evidence
+                            # or prevent the orchestrator from using the repair path.
+                            attempt["diagnosis_error"] = str(error)
+                        self.checkpoint()
                     if eligible:
                         attempt["benchmarker"] = self.guarded_call(self.method.interpret, {"metrics": result,
                                                                                        "selected": improved,
                                                                                        "resource_cap": self.cap})
-                    if result["status"] in ("infrastructure_error", "wall_timeout", "tool_budget"):
-                        reason = result["status"]
-                        break
                 except (ValueError, TypeError, KeyError) as error:
                     attempt["error"] = str(error)
                     attempt["status"] = "invalid_proposal_or_role_output"
                 self.checkpoint()
-            self.data["status"] = "completed"
+            if self.data["status"] == "running":
+                self.data["status"] = "completed"
         except BudgetExceededError as error:
             reason = str(error)
             self.data["status"] = "budget_stopped" if self.best else "setup_failed"

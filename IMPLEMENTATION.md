@@ -58,6 +58,19 @@ uv run accelerator-design run --team merge-minds --method sweep --length 16 --ca
 uv run accelerator-design compare --team merge-minds --methods sweep --lengths 16 --repetitions 1 --candidates 4
 ```
 
+For hardware validation across the complete template space (18 length/lane
+combinations), run the required-hardware check above followed by:
+
+```sh
+uv run accelerator-design compare --team merge-minds --methods sweep --lengths 16 32 64 --repetitions 1 --candidates 6
+```
+
+The one-lane baseline plus the non-baseline attempts cover every legal lane
+count at each length. The summary reports the selected feasible design; each
+run's `run.json` retains individual candidate measurements, including over-cap
+designs. Hardware checks and sweeps make no model API calls. Missing tools cause
+nonzero exit codes and null performance measurements, not a successful benchmark.
+
 Without uv, the standard-library path is:
 
 ```sh
@@ -107,9 +120,36 @@ The cap is `ceil(alpha * baseline_cells)`. The default alpha=4 is provisional,
 not pilot-derived. The controller minimizes cycle latency under that cap and
 keeps the incumbent on ties. Invalid/malformed/duplicate proposals consume
 candidate attempts; exact passing duplicates can reuse cached measurements.
-Repairs name a recorded failed source; exploration starts from the incumbent.
+Repairs name a recorded source marked `repairable`: either a failed evaluation
+or a correctly measured design that exceeds the resource cap. A passing,
+feasible design is not a repair parent; exploration starts from the incumbent.
 Baseline validation is outside the candidate count, but its time and tool calls
 are included in run accounting.
+
+After a repairable evaluation, the Tester receives the candidate source,
+supplemental inputs, actual evaluation diagnostics and resource cap. For an
+over-cap design, feedback also records the excess cell count. Its post-evaluation
+diagnosis and repair recommendation are saved before the next Orchestrator
+decision and passed directly to the Designer when a repair is selected. These
+are advisory text; they cannot change measurements, tests or selection rules.
+The diagnosis uses the same Tester context, completion cap, shared token/cost
+budget and wall-time guard as test generation. The single-agent arm uses the
+same calls with its shared context. Sweeps record deterministic feedback and
+retain their frozen order without inference.
+
+Failure evidence is checkpointed before diagnosis. Malformed diagnosis output
+is recorded without an implicit retry; the Orchestrator can still use the
+measured failure to repair. Budget exhaustion during diagnosis preserves the
+failure and incumbent and stops the run. Tool infrastructure/global budget
+failures stop immediately without spending model tokens on diagnosis.
+
+Terminal run statuses distinguish normal `completed` runs, `budget_stopped`
+runs with a verified incumbent, `setup_failed` baseline validation,
+`infrastructure_failed` tool/evidence failures, and `run_failed` agent failures
+(including exhaustion of the invalid-action allowance). `interrupted` records
+a keyboard interrupt. The CLI returns nonzero for failure statuses; normal
+completion and a bounded budget stop return zero. Inspect both `status` and
+`termination_reason` when interpreting a run.
 
 Source, suite, supplemental cases, tool versions and evaluation configuration
 are hashed. Changed source or settings invalidate evidence. Tool absence,

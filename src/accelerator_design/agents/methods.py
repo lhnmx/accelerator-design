@@ -48,7 +48,9 @@ class AgentMethod:
     def action(self, state):
         reply = self.ask("orchestrator",
                          'Return {"action":"explore"|"repair"|"stop", "parent":hash, "reason":text}. '
-                         "Repair must reference a failed candidate; explore uses the incumbent.",
+                         "Repair must reference a candidate marked repairable: an evaluation failure "
+                         "or a correct design exceeding the resource cap. Review its feedback and "
+                         "tester diagnosis before deciding. Explore uses the incumbent.",
                          state)
         if reply.get("action") not in ("explore", "repair", "stop"):
             raise ValueError("Unknown orchestrator action")
@@ -82,6 +84,16 @@ class AgentMethod:
             raise ValueError("Missing interpretation")
         return reply
 
+    def diagnose(self, state):
+        reply = self.ask("tester",
+                         'Return {"diagnosis":text,"recommendation":text}. '
+                         "Analyze the completed evaluation and its failure details or resource-cap "
+                         "violation. Recommend a repair within the legal lane-template search space. "
+                         "Your advice cannot change measured results or acceptance criteria.", state)
+        if any(not isinstance(reply.get(key), str) for key in ("diagnosis", "recommendation")):
+            raise ValueError("Invalid post-evaluation diagnosis")
+        return reply
+
 
 class SweepMethod:
     def __init__(self, length, seed=0):
@@ -106,6 +118,10 @@ class SweepMethod:
 
     def interpret(self, state):
         return {"interpretation": "Deterministic sweep; no inference"}
+
+    def diagnose(self, state):
+        return {"diagnosis": "Deterministic evaluation: " + state["feedback"]["kind"],
+                "recommendation": "Continue the frozen sweep order; no adaptive repair or inference"}
 
 
 class ScriptedMethod(SweepMethod):
