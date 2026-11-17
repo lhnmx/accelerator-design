@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Communication Feed & Architecture</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-neutral-950 text-neutral-200 min-h-screen flex flex-col font-sans antialiased selection:bg-neutral-700 selection:text-white">
+
+  <!-- Minimal Header -->
+  <header class="border-b border-neutral-800/80 bg-neutral-950/80 backdrop-blur sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center space-x-3">
+      <span class="text-base font-semibold text-white tracking-tight">Accelerator Agent Lab</span>
+      <span id="header-status-dot" class="inline-flex items-center gap-1.5 text-xs text-neutral-400 font-medium">
+        <span class="h-2 w-2 rounded-full bg-neutral-600"></span>
+        <span id="header-status-text">Loading...</span>
+      </span>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="flex items-center space-x-3 text-xs">
+      <!-- Run Session Trigger Button -->
+      <button id="open-run-modal-btn" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-3 py-1.5 rounded-lg shadow-sm transition">
+        <span>▶</span>
+        <span>Run Session</span>
+      </button>
+
+      <!-- View switcher tabs -->
+      <div class="flex bg-neutral-900 border border-neutral-800 rounded-lg p-0.5 text-xs font-medium">
+        <button id="tab-feed" class="px-3 py-1 rounded-md bg-neutral-800 text-white transition">
+          Messages
+        </button>
+        <button id="tab-arch" class="px-3 py-1 rounded-md text-neutral-400 hover:text-white transition">
+          Circuit Architecture
+        </button>
+        <button id="tab-table" class="px-3 py-1 rounded-md text-neutral-400 hover:text-white transition">
+          Summary Table
+        </button>
+      </div>
+
+      <!-- Run selector -->
+      <div class="flex items-center gap-1.5 bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1">
+        <span class="text-neutral-500">Run:</span>
+        <select id="run-select" class="bg-transparent text-neutral-200 font-mono text-xs focus:outline-none cursor-pointer">
+          <option value="" disabled selected>Loading...</option>
+        </select>
+      </div>
+
+      <!-- Refresh -->
+      <button id="refresh-btn" class="p-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-400 hover:text-white transition" title="Refresh">
+        <span id="refresh-icon" class="inline-block">↻</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Quiet summary bar -->
+  <div class="border-b border-neutral-800/50 bg-neutral-900/30 px-6 py-2 text-xs text-neutral-400 flex flex-wrap items-center justify-between gap-3">
+    <div id="summary-meta" class="flex items-center gap-2 font-mono">
+      <span>—</span>
+    </div>
+    <div id="summary-perf" class="flex items-center gap-4">
+      <span>—</span>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-8">
+
+    <!-- Tab 1: Conversational Feed -->
+    <div id="view-feed" class="space-y-8 max-w-3xl mx-auto">
+      <div id="feed-container" class="space-y-6">
+        <!-- Messages rendered by app.js -->
+      </div>
+    </div>
+
+    <!-- Tab 2: Hardware Architecture Visualizer -->
+    <div id="view-arch" class="hidden space-y-6">
+      
+      <!-- Candidate / Configuration Selector Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-neutral-800 bg-neutral-900/40 text-xs">
+        <div class="flex items-center gap-3">
+          <span class="text-neutral-400 font-medium">Viewing Design:</span>
+          <select id="arch-candidate-select" class="bg-neutral-950 border border-neutral-800 text-white font-mono px-3 py-1.5 rounded-lg focus:outline-none cursor-pointer">
+            <option value="1">1 Lane (Baseline)</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-4 text-xs font-mono text-neutral-400">
+          <div>Parallel Lanes: <strong id="arch-lanes-val" class="text-purple-400">1</strong></div>
+          <div>Cycle Latency: <strong id="arch-latency-val" class="text-emerald-400">16 cycles</strong></div>
+          <div>Synthesized Cells: <strong id="arch-cells-val" class="text-neutral-200">120</strong></div>
+        </div>
+      </div>
+
+      <!-- Schematic Diagram Box -->
+      <div class="border border-neutral-800 rounded-2xl bg-neutral-900/40 p-6 shadow-sm overflow-hidden flex flex-col items-center">
+        <div class="w-full flex items-center justify-between pb-3 border-b border-neutral-800/80 mb-6 text-xs">
+          <span class="font-semibold text-white tracking-wide uppercase text-[11px] flex items-center gap-1.5">
+            <span>⚡</span> Dot-Product Circuit Schematic
+          </span>
+          <span class="text-neutral-400 font-mono text-[11px]" id="arch-diagram-title">
+            Parameterized Integer MAC Architecture
+          </span>
+        </div>
+
+        <!-- Dynamic SVG Diagram Container -->
+        <div id="svg-diagram-container" class="w-full overflow-x-auto flex justify-center py-2">
+          <!-- Rendered dynamically by app.js -->
+        </div>
+
+        <div class="w-full mt-6 pt-4 border-t border-neutral-800/80 flex flex-wrap items-center justify-between text-xs text-neutral-400">
+          <div class="flex items-center gap-4">
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-indigo-500"></span> Input Vectors ($8 \times N$)</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-purple-500"></span> Parallel MAC Lanes ($L$)</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-emerald-500"></span> Adder Reduction Tree</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-amber-500"></span> Accumulator & Output Reg</span>
+          </div>
+          <span class="text-[11px] font-mono text-neutral-400">Cycles = $\lceil N / L \rceil$</span>
+        </div>
+      </div>
+
+      <!-- Verilog Source Preview Box -->
+      <div class="border border-neutral-800 rounded-2xl bg-neutral-900/40 p-5 space-y-3">
+        <div class="flex items-center justify-between pb-2 border-b border-neutral-800/80 text-xs">
+          <span class="font-semibold text-neutral-300 font-mono">rtl/dot_product.sv (Rendered for this candidate)</span>
+          <button id="copy-rtl-btn" class="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded text-xs transition">
+            Copy Verilog
+          </button>
+        </div>
+        <pre id="verilog-code-view" class="p-4 rounded-xl bg-neutral-950 border border-neutral-800 font-mono text-xs text-neutral-300 overflow-x-auto leading-relaxed max-h-80 select-all"></pre>
+      </div>
+
+    </div>
+
+    <!-- Tab 3: Compact Summary Table -->
+    <div id="view-table" class="hidden space-y-4 max-w-3xl mx-auto">
+      <div class="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-900/50">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="bg-neutral-900 border-b border-neutral-800 text-neutral-400 text-[11px] uppercase tracking-wider font-sans">
+            <tr>
+              <th class="py-2.5 px-4">Attempt</th>
+              <th class="py-2.5 px-4">Action</th>
+              <th class="py-2.5 px-4">Lanes</th>
+              <th class="py-2.5 px-4">Latency</th>
+              <th class="py-2.5 px-4">Cells</th>
+              <th class="py-2.5 px-4 text-right">Status</th>
+            </tr>
+          </thead>
+          <tbody id="candidate-table-body" class="divide-y divide-neutral-800/60">
+            <tr>
+              <td colspan="6" class="py-8 text-center text-neutral-500 font-sans">No attempts recorded</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Collapsible hash verification -->
+      <details class="text-xs text-neutral-500 font-mono bg-neutral-900/20 border border-neutral-800/60 rounded-lg p-3">
+        <summary class="cursor-pointer hover:text-neutral-300 font-sans font-medium text-neutral-400">
+          Cryptographic Evidence Hashes
+        </summary>
+        <div class="mt-3 space-y-1.5 text-[11px] break-all">
+          <div><span class="text-neutral-400">Config Hash:</span> <span id="hash-config">—</span></div>
+          <div><span class="text-neutral-400">Template Hash:</span> <span id="hash-template">—</span></div>
+          <div><span class="text-neutral-400">Selection Digest:</span> <span id="hash-digest">—</span></div>
+        </div>
+      </details>
+    </div>
+
+  </main>
+
+  <!-- Run Session Modal -->
+  <div id="run-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-neutral-900 border border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between pb-3 border-b border-neutral-800">
+        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+          <span>🚀</span> Start Multi-Agent Session
+        </h3>
+        <button id="close-run-modal-btn" class="text-neutral-400 hover:text-white text-lg leading-none">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div>
+          <label class="block text-neutral-400 mb-1.5 font-medium">Session Mode</label>
+          <div class="space-y-2">
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-neutral-800 bg-neutral-950 cursor-pointer hover:border-neutral-700 transition">
+              <input type="radio" name="session-mode" value="demo" checked class="mt-0.5 accent-indigo-500">
+              <div>
+                <div class="text-white font-medium">Interactive Agent Demo</div>
+                <div class="text-neutral-400 text-[11px] mt-0.5">Simulates live turn-by-turn agent communication and repair flow in real-time.</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-neutral-800 bg-neutral-950 cursor-pointer hover:border-neutral-700 transition">
+              <input type="radio" name="session-mode" value="real" class="mt-0.5 accent-indigo-500">
+              <div>
+                <div class="text-white font-medium">CLI Hardware Execution</div>
+                <div class="text-neutral-400 text-[11px] mt-0.5">Executes actual pipeline via <code>accelerator-design run</code> (requires Icarus/Yosys).</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="modal-length" class="block text-neutral-400 mb-1">Vector Length (N)</label>
+            <select id="modal-length" class="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2 text-white font-mono text-xs focus:outline-none">
+              <option value="16" selected>16</option>
+              <option value="32">32</option>
+              <option value="64">64</option>
+            </select>
+          </div>
+          <div>
+            <label for="modal-candidates" class="block text-neutral-400 mb-1">Candidate Limit</label>
+            <select id="modal-candidates" class="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2 text-white font-mono text-xs focus:outline-none">
+              <option value="2">2 attempts</option>
+              <option value="3" selected>3 attempts</option>
+              <option value="4">4 attempts</option>
+              <option value="6">6 attempts</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <button id="cancel-run-btn" class="px-3.5 py-1.5 rounded-lg text-neutral-400 hover:text-white text-xs transition">
+          Cancel
+        </button>
+        <button id="confirm-start-btn" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-sm transition">
+          Start Session
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
