@@ -27,6 +27,10 @@ class RunConfig:
     wall_seconds: float = 3600
     max_invalid_actions: int = 3
     model_timeout: float = 60
+    goal: str = "min-latency"
+    prompt: str | None = None
+    target_latency: int | None = None
+    target_area: int | None = None
 
     def __post_init__(self):
         if not self.team or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in self.team):
@@ -41,6 +45,12 @@ class RunConfig:
             raise ValueError("Invalid time limits")
         if self.max_invalid_actions < 1:
             raise ValueError("Invalid action limit must be positive")
+        if self.goal not in ("min-latency", "min-area", "balanced"):
+            raise ValueError("Goal must be min-latency, min-area, or balanced")
+        if self.target_latency is not None and (self.target_latency < 1 or self.target_latency > 1000):
+            raise ValueError("Invalid target latency")
+        if self.target_area is not None and self.target_area < 1:
+            raise ValueError("Invalid target area")
 
 
 class Controller:
@@ -89,6 +99,10 @@ class Controller:
     def state(self):
         return {"length": self.config.length, "best_hash": self.best["candidate_hash"],
                 "best": self.best, "resource_cap": self.cap,
+                "goal": self.config.goal,
+                "user_prompt": self.config.prompt,
+                "target_latency": self.config.target_latency,
+                "target_area": self.config.target_area,
                 "attempts_remaining": self.config.candidate_limit-len(self.records),
                 "remaining_tokens": self.tracker.remaining_tokens if self.tracker else None,
                 "recent_attempts": self.records[-8:]}
@@ -171,7 +185,13 @@ class Controller:
                     lanes = proposal.get("lanes")
                     if type(lanes) is not int or lanes not in legal_lanes(self.config.length):
                         raise ValueError("Invalid proposal")
-                    source = render(lanes)
+                    topology = proposal.get("topology", "ripple")
+                    if topology not in ("ripple", "tree"):
+                        raise ValueError("Invalid topology proposal")
+                    pipelined = proposal.get("pipelined", False)
+                    if not isinstance(pipelined, bool):
+                        raise ValueError("Invalid pipelined proposal")
+                    source = render(lanes, topology=topology, pipelined=pipelined)
                     candidate = self.store.create(source)
                     attempt.update(candidate_hash=candidate, proposal=proposal)
                     testing = self.guarded_call(self.method.tests, dict(context, candidate_hash=candidate,
@@ -181,8 +201,24 @@ class Controller:
                     result = self.evaluate(source, cases)
                     attempt["result"] = result
                     eligible = self.eligible(result, candidate, cases)
-                    feasible = eligible and result["resources"] <= self.cap
-                    improved = feasible and result["latency"] < self.best["latency"]
+                    area_cap = self.config.target_area if self.config.target_area is not None else self.cap
+                    feasible = eligible and result["resources"] <= area_cap
+                    if self.config.goal == "min-latency":
+                        improved = feasible and (self.best is None or result["latency"] < self.best["latency"] or (result["latency"] == self.best["latency"] and result["resources"] < self.best["resources"]))
+                    elif self.config.goal == "min-area":
+                        latency_ok = (self.config.target_latency is None or result["latency"] <= self.config.target_latency)
+                        feasible = feasible and latency_ok
+                        best_latency_ok = (self.best is not None and (self.config.target_latency is None or self.best["latency"] <= self.config.target_latency))
+                        if not best_latency_ok:
+                            improved = feasible
+                        else:
+                            improved = feasible and (result["resources"] < self.best["resources"] or (result["resources"] == self.best["resources"] and result["latency"] < self.best["latency"]))
+                    elif self.config.goal == "balanced":
+                        score = result["latency"] * result["resources"]
+                        best_score = self.best["latency"] * self.best["resources"] if self.best else float("inf")
+                        improved = feasible and score < best_score
+                    else:
+                        improved = feasible and result["latency"] < self.best["latency"]
                     attempt.update(feasible=feasible, selected=improved)
                     if improved:
                         self.best = result

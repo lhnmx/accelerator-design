@@ -139,3 +139,7 @@ module tb;
 endmodule
 """ % (length, cycle_limit, "\n        ".join(calls),
        (len(cases)+20)*(cycle_limit+10)*20)
+
+
+testbench.__test__ = False
+

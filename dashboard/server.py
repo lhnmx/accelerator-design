@@ -28,6 +28,31 @@ except (ImportError, ValueError):
         from simulator import run_live_simulation
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+ACTIVE_STATUS = {
+    "running": False,
+    "status": "idle",
+    "error": None,
+    "run_id": None,
+    "cmd": None,
+}
+
+
+def load_dotenv(env_path: Path):
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k not in os.environ:
+                os.environ[k] = v
+
+
+load_dotenv(REPO_ROOT / ".env")
 
 
 def find_runs(build_dir: Path) -> list[dict]:
@@ -128,21 +153,68 @@ def create_handler(build_dir: Path):
                     # Run real CLI in background subprocess
                     team = req.get("team", "live-run")
                     method = req.get("method", "four-agent")
+                    goal = req.get("goal", "min-latency")
+                    prompt = req.get("prompt", "")
+                    target_latency = req.get("target_latency")
+
                     cmd = [
                         "uv", "run", "--env-file", ".env", "accelerator-design", "run",
                         "--team", team, "--method", method,
-                        "--length", str(vec_length), "--candidates", str(candidates)
+                        "--length", str(vec_length), "--candidates", str(candidates),
+                        "--goal", goal
                     ]
-                    if req.get("live", False):
+                    if prompt:
+                        cmd.extend(["--prompt", prompt])
+                    if target_latency:
+                        cmd.extend(["--target-latency", str(target_latency)])
+
+                    # Automatically attach live parameters if running agent methods
+                    if method in ("four-agent", "single-agent") or req.get("live", False):
+                        model = req.get("model") or os.getenv("OPENAI_MODEL") or "gpt-4o"
                         cmd.extend([
-                            "--live", "--provider", "openai", "--model", req.get("model", "gpt-4o"),
+                            "--live", "--provider", "openai", "--model", model,
                             "--dollars-per-run", "1.0",
                             "--input-usd-per-million", "2.50",
-                            "--output-usd-per-million", "10.00"
+                            "--output-usd-per-million", "10.00",
+                            "--tokens", "100000",
+                            "--completion-tokens", "2048"
                         ])
 
+                    print(f"[dashboard] Launching run: {' '.join(cmd)}")
+                    ACTIVE_STATUS.update({
+                        "running": True,
+                        "status": "running",
+                        "error": None,
+                        "run_id": None,
+                        "cmd": " ".join(cmd),
+                    })
+
                     def run_proc():
-                        subprocess.run(cmd, cwd=build_dir.parent)
+                        try:
+                            proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
+                            if proc.returncode != 0:
+                                sys.stderr.write(f"[dashboard] Run failed (exit {proc.returncode}):\n{proc.stderr}\n")
+                                ACTIVE_STATUS.update({
+                                    "running": False,
+                                    "status": "failed",
+                                    "error": proc.stderr or proc.stdout,
+                                })
+                            else:
+                                print(f"[dashboard] Run completed successfully:\n{proc.stdout}")
+                                runs = find_runs(build_dir)
+                                newest_id = runs[0]["run_id"] if runs else None
+                                ACTIVE_STATUS.update({
+                                    "running": False,
+                                    "status": "completed",
+                                    "error": None,
+                                    "run_id": newest_id,
+                                })
+                        except Exception as e:
+                            ACTIVE_STATUS.update({
+                                "running": False,
+                                "status": "failed",
+                                "error": str(e),
+                            })
 
                     threading.Thread(target=run_proc, daemon=True).start()
                     return self.send_json({"status": "started", "mode": "real"})
@@ -152,6 +224,9 @@ def create_handler(build_dir: Path):
         def do_GET(self):
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path.rstrip("/")
+
+            if path == "/api/status":
+                return self.send_json(ACTIVE_STATUS)
 
             if path == "" or path == "/index.html":
                 self.path = "/index.html"

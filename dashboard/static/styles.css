@@ -1,54 +1,15 @@
-/* Clean, quiet conversational styling */
+/* Notion/Apple Clean Minimalist Stylesheet */
 
 body {
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, Helvetica, Arial, sans-serif;
+  letter-spacing: -0.011em;
 }
 
-/* Chat bubble entries */
-.msg-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 4px 0;
+code, pre, .font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-.msg-avatar {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.msg-avatar:hover {
-  transform: scale(1.05);
-}
-
-.msg-body {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Attempt divider */
-.attempt-divider {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 28px 0 16px 0;
-}
-
-.attempt-divider::before,
-.attempt-divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-/* Smooth scrollbar */
+/* Notion-style subtle scrollbar */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -57,6 +18,79 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #262626;
-  border-radius: 3px;
+  background: #d4d4d4;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a3a3a3;
+}
+
+/* Card interactions */
+.preset-card {
+  transition: all 0.15s ease;
+}
+.preset-card:hover {
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+}
+
+/* Closed-Loop Visualizer Styles */
+.loop-node {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.loop-node.is-active {
+  border-color: #0071e3 !important;
+  box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.15);
+  background-color: #ffffff !important;
+}
+.loop-node.is-violated {
+  border-color: #f59e0b !important;
+  background-color: #fffbeb !important;
+}
+.loop-tab {
+  transition: all 0.15s ease;
+}
+.loop-tab.active {
+  background-color: #ffffff;
+  color: #111827;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.loop-tab:not(.active) {
+  color: #6b7280;
+}
+.loop-tab:not(.active):hover {
+  color: #111827;
+}
+
+/* Vector Diagram Animations · Circuit Trace */
+@keyframes flow-dash {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+.circuit-flow-line {
+  stroke-dasharray: 8 6;
+  animation: flow-dash 1.2s linear infinite;
+}
+.circuit-repair-line {
+  stroke-dasharray: 6 6;
+  animation: flow-dash 1.6s linear infinite;
+}
+.circuit-winner-line {
+  stroke-dasharray: 4 4;
+  animation: flow-dash 1s linear infinite;
+}
+.circuit-chip {
+  transition: all 0.25s ease;
+}
+.circuit-chip.active-chip {
+  stroke: #0071e3 !important;
+  stroke-width: 2.5px !important;
+  filter: drop-shadow(0 4px 12px rgba(0, 113, 227, 0.22));
+}
+
+/* Subtle selection */
+::selection {
+  background: rgba(0, 113, 227, 0.15);
+  color: #111827;
 }

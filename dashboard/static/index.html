@@ -1,233 +1,483 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent Communication Feed & Architecture</title>
+  <title>ChipStudio · Hardware Design Lab</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="bg-neutral-950 text-neutral-200 min-h-screen flex flex-col font-sans antialiased selection:bg-neutral-700 selection:text-white">
+<body class="bg-[#fbfbfa] text-[#191919] min-h-screen flex flex-col antialiased selection:bg-[#2383e2]/15 selection:text-[#191919]">
 
-  <!-- Minimal Header -->
-  <header class="border-b border-neutral-800/80 bg-neutral-950/80 backdrop-blur sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
-    <div class="flex items-center space-x-3">
-      <span class="text-base font-semibold text-white tracking-tight">Accelerator Agent Lab</span>
-      <span id="header-status-dot" class="inline-flex items-center gap-1.5 text-xs text-neutral-400 font-medium">
-        <span class="h-2 w-2 rounded-full bg-neutral-600"></span>
-        <span id="header-status-text">Loading...</span>
-      </span>
+  <!-- Top Navigation Bar -->
+  <header class="border-b border-neutral-200/80 bg-white/90 backdrop-blur sticky top-0 z-50 px-6 py-3.5 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="h-8 w-8 rounded-lg bg-[#191919] text-white flex items-center justify-center font-semibold text-sm">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <rect x="9" y="9" width="6" height="6" />
+          <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold tracking-tight text-neutral-900">ChipStudio</span>
+          <span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-600 border border-neutral-200">Hardware Lab</span>
+        </div>
+        <p class="text-[11px] text-neutral-500">Autonomous multi-agent accelerator synthesis</p>
+      </div>
     </div>
 
-    <!-- Right Controls -->
-    <div class="flex items-center space-x-3 text-xs">
-      <!-- Run Session Trigger Button -->
-      <button id="open-run-modal-btn" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-3 py-1.5 rounded-lg shadow-sm transition">
-        <span>▶</span>
-        <span>Run Session</span>
-      </button>
-
-      <!-- View switcher tabs -->
-      <div class="flex bg-neutral-900 border border-neutral-800 rounded-lg p-0.5 text-xs font-medium">
-        <button id="tab-feed" class="px-3 py-1 rounded-md bg-neutral-800 text-white transition">
-          Messages
-        </button>
-        <button id="tab-arch" class="px-3 py-1 rounded-md text-neutral-400 hover:text-white transition">
-          Circuit Architecture
-        </button>
-        <button id="tab-table" class="px-3 py-1 rounded-md text-neutral-400 hover:text-white transition">
-          Summary Table
-        </button>
+    <!-- Right Controls: Status & History -->
+    <div class="flex items-center gap-2.5 text-xs">
+      <div id="status-pill" class="flex items-center gap-2 px-2.5 py-1 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-700">
+        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+        <span id="status-pill-text" class="font-medium text-[11px]">Ready</span>
       </div>
 
-      <!-- Run selector -->
-      <div class="flex items-center gap-1.5 bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1">
-        <span class="text-neutral-500">Run:</span>
-        <select id="run-select" class="bg-transparent text-neutral-200 font-mono text-xs focus:outline-none cursor-pointer">
-          <option value="" disabled selected>Loading...</option>
+      <div class="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-md px-2.5 py-1 shadow-sm">
+        <span class="text-neutral-400 text-[11px]">History:</span>
+        <select id="run-select" class="bg-transparent text-neutral-800 text-[11px] font-medium focus:outline-none cursor-pointer max-w-[150px] truncate">
+          <option value="" disabled selected>Loading runs...</option>
         </select>
       </div>
 
-      <!-- Refresh -->
-      <button id="refresh-btn" class="p-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-400 hover:text-white transition" title="Refresh">
-        <span id="refresh-icon" class="inline-block">↻</span>
+      <button id="refresh-btn" class="p-1.5 rounded-md bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-600 transition shadow-sm" title="Refresh">
+        <svg id="refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+        </svg>
+      </button>
+
+      <button id="open-guide-btn" class="px-2.5 py-1 rounded-md bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-600 transition shadow-sm text-[11px] font-medium flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+        </svg>
+        <span>Guide</span>
       </button>
     </div>
   </header>
 
-  <!-- Quiet summary bar -->
-  <div class="border-b border-neutral-800/50 bg-neutral-900/30 px-6 py-2 text-xs text-neutral-400 flex flex-wrap items-center justify-between gap-3">
-    <div id="summary-meta" class="flex items-center gap-2 font-mono">
-      <span>—</span>
-    </div>
-    <div id="summary-perf" class="flex items-center gap-4">
-      <span>—</span>
-    </div>
-  </div>
-
   <!-- Main Container -->
-  <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-8">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-6 py-8 space-y-6">
 
-    <!-- Tab 1: Conversational Feed -->
-    <div id="view-feed" class="space-y-8 max-w-3xl mx-auto">
-      <div id="feed-container" class="space-y-6">
-        <!-- Messages rendered by app.js -->
-      </div>
-    </div>
-
-    <!-- Tab 2: Hardware Architecture Visualizer -->
-    <div id="view-arch" class="hidden space-y-6">
-      
-      <!-- Candidate / Configuration Selector Bar -->
-      <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-neutral-800 bg-neutral-900/40 text-xs">
-        <div class="flex items-center gap-3">
-          <span class="text-neutral-400 font-medium">Viewing Design:</span>
-          <select id="arch-candidate-select" class="bg-neutral-950 border border-neutral-800 text-white font-mono px-3 py-1.5 rounded-lg focus:outline-none cursor-pointer">
-            <option value="1">1 Lane (Baseline)</option>
-          </select>
-        </div>
-        <div class="flex items-center gap-4 text-xs font-mono text-neutral-400">
-          <div>Parallel Lanes: <strong id="arch-lanes-val" class="text-purple-400">1</strong></div>
-          <div>Cycle Latency: <strong id="arch-latency-val" class="text-emerald-400">16 cycles</strong></div>
-          <div>Synthesized Cells: <strong id="arch-cells-val" class="text-neutral-200">120</strong></div>
-        </div>
+    <!-- 1. PRIMARY SPECIFICATION CARD -->
+    <section class="rounded-xl border border-neutral-200/90 bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-5">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight text-neutral-900">
+          Design Objective
+        </h1>
+        <p class="text-xs text-neutral-500 mt-0.5">
+          Select an optimization profile or enter custom constraints. Four agents collaborate to generate, verify, and synthesize the circuit.
+        </p>
       </div>
 
-      <!-- Schematic Diagram Box -->
-      <div class="border border-neutral-800 rounded-2xl bg-neutral-900/40 p-6 shadow-sm overflow-hidden flex flex-col items-center">
-        <div class="w-full flex items-center justify-between pb-3 border-b border-neutral-800/80 mb-6 text-xs">
-          <span class="font-semibold text-white tracking-wide uppercase text-[11px] flex items-center gap-1.5">
-            <span>⚡</span> Dot-Product Circuit Schematic
-          </span>
-          <span class="text-neutral-400 font-mono text-[11px]" id="arch-diagram-title">
-            Parameterized Integer MAC Architecture
-          </span>
-        </div>
-
-        <!-- Dynamic SVG Diagram Container -->
-        <div id="svg-diagram-container" class="w-full overflow-x-auto flex justify-center py-2">
-          <!-- Rendered dynamically by app.js -->
-        </div>
-
-        <div class="w-full mt-6 pt-4 border-t border-neutral-800/80 flex flex-wrap items-center justify-between text-xs text-neutral-400">
-          <div class="flex items-center gap-4">
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-indigo-500"></span> Input Vectors ($8 \times N$)</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-purple-500"></span> Parallel MAC Lanes ($L$)</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-emerald-500"></span> Adder Reduction Tree</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded bg-amber-500"></span> Accumulator & Output Reg</span>
+      <!-- 3 Profile Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <!-- Preset 1: High Throughput -->
+        <button type="button" class="preset-card text-left p-3.5 rounded-lg border border-[#0071e3] bg-[#0071e3]/[0.03] transition relative" data-goal="min-latency" data-prompt="Maximize throughput and compute speed; minimize execution cycles.">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-neutral-900">High Throughput</span>
+            <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/60">Speed</span>
           </div>
-          <span class="text-[11px] font-mono text-neutral-400">Cycles = $\lceil N / L \rceil$</span>
-        </div>
+          <p class="text-[11px] text-neutral-500 leading-relaxed">Parallel lanes configured to minimize total clock cycles.</p>
+        </button>
+
+        <!-- Preset 2: Low Area -->
+        <button type="button" class="preset-card text-left p-3.5 rounded-lg border border-neutral-200 bg-white hover:border-neutral-300 transition" data-goal="min-area" data-latency="4" data-prompt="Compact design for battery-powered or embedded devices; latency bounded to 4 cycles.">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-neutral-900">Low Area</span>
+            <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60">Silicon</span>
+          </div>
+          <p class="text-[11px] text-neutral-500 leading-relaxed">Minimize gate count while meeting latency constraints.</p>
+        </button>
+
+        <!-- Preset 3: Balanced -->
+        <button type="button" class="preset-card text-left p-3.5 rounded-lg border border-neutral-200 bg-white hover:border-neutral-300 transition" data-goal="balanced" data-prompt="Find the optimal balance between clock latency and silicon gate count.">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-neutral-900">Balanced</span>
+            <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-200">ADP</span>
+          </div>
+          <p class="text-[11px] text-neutral-500 leading-relaxed">Optimizes the area-delay product trade-off.</p>
+        </button>
       </div>
 
-      <!-- Verilog Source Preview Box -->
-      <div class="border border-neutral-800 rounded-2xl bg-neutral-900/40 p-5 space-y-3">
-        <div class="flex items-center justify-between pb-2 border-b border-neutral-800/80 text-xs">
-          <span class="font-semibold text-neutral-300 font-mono">rtl/dot_product.sv (Rendered for this candidate)</span>
-          <button id="copy-rtl-btn" class="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded text-xs transition">
-            Copy Verilog
+      <!-- Prompt Input & Controls -->
+      <div class="space-y-3 pt-1">
+        <div class="relative">
+          <input type="text" id="prompt-input"
+            value="Maximize throughput and compute speed; minimize execution cycles."
+            placeholder="Describe design requirements or constraints..."
+            class="w-full bg-[#fbfbfa] border border-neutral-200 rounded-lg px-3.5 py-2.5 text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-[#0071e3] focus:bg-white transition shadow-sm">
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-neutral-500 text-[11px]">Engine:</span>
+            <select id="engine-select" class="bg-white border border-neutral-200 rounded-md px-2 py-1 text-neutral-800 text-[11px] focus:outline-none cursor-pointer">
+              <option value="four-agent" selected>Four-Agent System (GPT-4o)</option>
+              <option value="sweep">Deterministic Sweep</option>
+            </select>
+          </div>
+
+          <button id="build-btn" class="flex items-center gap-1.5 bg-[#0071e3] hover:bg-[#0077ed] text-white font-medium px-4 py-2 rounded-lg text-xs transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+            <span id="build-btn-text">Generate Accelerator</span>
           </button>
         </div>
-        <pre id="verilog-code-view" class="p-4 rounded-xl bg-neutral-950 border border-neutral-800 font-mono text-xs text-neutral-300 overflow-x-auto leading-relaxed max-h-80 select-all"></pre>
       </div>
+    </section>
 
-    </div>
-
-    <!-- Tab 3: Compact Summary Table -->
-    <div id="view-table" class="hidden space-y-4 max-w-3xl mx-auto">
-      <div class="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-900/50">
-        <table class="w-full text-left text-xs font-mono">
-          <thead class="bg-neutral-900 border-b border-neutral-800 text-neutral-400 text-[11px] uppercase tracking-wider font-sans">
-            <tr>
-              <th class="py-2.5 px-4">Attempt</th>
-              <th class="py-2.5 px-4">Action</th>
-              <th class="py-2.5 px-4">Lanes</th>
-              <th class="py-2.5 px-4">Latency</th>
-              <th class="py-2.5 px-4">Cells</th>
-              <th class="py-2.5 px-4 text-right">Status</th>
-            </tr>
-          </thead>
-          <tbody id="candidate-table-body" class="divide-y divide-neutral-800/60">
-            <tr>
-              <td colspan="6" class="py-8 text-center text-neutral-500 font-sans">No attempts recorded</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Collapsible hash verification -->
-      <details class="text-xs text-neutral-500 font-mono bg-neutral-900/20 border border-neutral-800/60 rounded-lg p-3">
-        <summary class="cursor-pointer hover:text-neutral-300 font-sans font-medium text-neutral-400">
-          Cryptographic Evidence Hashes
-        </summary>
-        <div class="mt-3 space-y-1.5 text-[11px] break-all">
-          <div><span class="text-neutral-400">Config Hash:</span> <span id="hash-config">—</span></div>
-          <div><span class="text-neutral-400">Template Hash:</span> <span id="hash-template">—</span></div>
-          <div><span class="text-neutral-400">Selection Digest:</span> <span id="hash-digest">—</span></div>
+    <!-- 2. CLOSED-LOOP MULTI-AGENT OPTIMIZATION CYCLE -->
+    <section class="rounded-xl border border-neutral-200/90 bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-neutral-100">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-semibold text-neutral-900">Optimization Workflow</h2>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/60 font-mono">Circuit Trace</span>
+          </div>
+          <p class="text-xs text-neutral-500 mt-0.5">
+            Real-time closed-loop trace: strategic planning, RTL synthesis, functional verification, physical cell mapping, and automated feedback repair.
+          </p>
         </div>
-      </details>
-    </div>
+
+        <!-- Attempt Switcher -->
+        <div class="flex items-center gap-1.5 bg-neutral-100/80 p-1 rounded-lg border border-neutral-200/80 text-xs" id="loop-attempt-tabs">
+          <button type="button" class="loop-tab active px-2.5 py-1 rounded-md text-[11px] font-medium bg-white text-neutral-900 shadow-sm transition" data-attempt="all">All Iterations</button>
+        </div>
+      </div>
+
+      <!-- Loop Visualizer Canvas: Circuit Trace -->
+      <div class="space-y-4">
+        <div id="view-circuit" class="relative rounded-xl border border-neutral-200/90 bg-[#fcfcfb] p-3 overflow-hidden shadow-sm">
+          <svg id="circuit-svg" class="w-full h-auto min-h-[240px]" viewBox="0 0 860 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="silicon-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1" fill="#e5e7eb" />
+              </pattern>
+              <linearGradient id="trace-grad-forward" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#3b82f6" />
+                <stop offset="50%" stop-color="#0071e3" />
+                <stop offset="100%" stop-color="#0284c7" />
+              </linearGradient>
+            </defs>
+            <rect width="860" height="260" fill="url(#silicon-grid)" rx="8" />
+
+            <!-- Static Copper Traces -->
+            <path d="M 95 70 L 265 70 L 435 70 L 605 70 Q 750 70 750 110" stroke="#d1d5db" stroke-width="3" stroke-linecap="round" />
+            <path class="circuit-flow-line" d="M 95 70 L 265 70 L 435 70 L 605 70 Q 750 70 750 110" stroke="url(#trace-grad-forward)" stroke-width="3" stroke-linecap="round" />
+
+            <!-- Path A: Gate to Champion Register -->
+            <path id="circuit-wire-winner" d="M 750 145 L 750 200" stroke="#10b981" stroke-width="3" stroke-linecap="round" class="circuit-winner-line" />
+
+            <!-- Path B: Return Repair Loop -->
+            <path id="circuit-wire-repair" d="M 750 145 L 750 190 Q 750 205 735 205 L 280 205 Q 265 205 265 190 L 265 110" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 4" class="circuit-repair-line" />
+
+            <!-- Animated Travelling Electron Packets -->
+            <circle id="circuit-packet-forward" r="5" fill="#0071e3">
+              <animateMotion dur="3.5s" repeatCount="indefinite" path="M 95 70 L 265 70 L 435 70 L 605 70 Q 750 70 750 110" />
+            </circle>
+            <circle id="circuit-packet-repair" r="5" fill="#f59e0b">
+              <animateMotion dur="2.8s" repeatCount="indefinite" path="M 750 145 L 750 190 Q 750 205 735 205 L 280 205 Q 265 205 265 110" />
+            </circle>
+
+            <!-- Node 1: Orchestrator -->
+            <g id="circuit-node-1" transform="translate(25, 30)">
+              <rect width="140" height="80" rx="8" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5" class="circuit-chip shadow-sm" />
+              <rect x="0" y="0" width="140" height="4" rx="2" fill="#64748b" />
+              <line x1="140" y1="40" x2="148" y2="40" stroke="#94a3b8" stroke-width="2" />
+              <text x="12" y="24" font-size="9" font-family="JetBrains Mono" fill="#64748b" font-weight="600">AGENT 1</text>
+              <text x="12" y="42" font-size="12" font-family="Inter" font-weight="600" fill="#0f172a">Orchestrator</text>
+              <text id="svg-c1-goal" x="12" y="58" font-size="10" font-family="Inter" fill="#64748b">Goal: min-latency</text>
+              <text id="svg-c1-stat" x="12" y="72" font-size="9" font-family="JetBrains Mono" fill="#0071e3">STRATEGY</text>
+            </g>
+
+            <!-- Node 2: Designer -->
+            <g id="circuit-node-2" transform="translate(195, 30)">
+              <rect width="140" height="80" rx="8" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5" class="circuit-chip shadow-sm" />
+              <rect x="0" y="0" width="140" height="4" rx="2" fill="#3b82f6" />
+              <line x1="140" y1="40" x2="148" y2="40" stroke="#94a3b8" stroke-width="2" />
+              <text x="12" y="24" font-size="9" font-family="JetBrains Mono" fill="#3b82f6" font-weight="600">AGENT 2</text>
+              <text x="12" y="42" font-size="12" font-family="Inter" font-weight="600" fill="#0f172a">RTL Designer</text>
+              <text id="svg-c2-lanes" x="12" y="58" font-size="10" font-family="Inter" fill="#64748b">8 lanes · tree</text>
+              <text id="svg-c2-stat" x="12" y="72" font-size="9" font-family="JetBrains Mono" fill="#0071e3">PARALLEL MAC</text>
+            </g>
+
+            <!-- Node 3: Tester -->
+            <g id="circuit-node-3" transform="translate(365, 30)">
+              <rect width="140" height="80" rx="8" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5" class="circuit-chip shadow-sm" />
+              <rect x="0" y="0" width="140" height="4" rx="2" fill="#10b981" />
+              <line x1="140" y1="40" x2="148" y2="40" stroke="#94a3b8" stroke-width="2" />
+              <text x="12" y="24" font-size="9" font-family="JetBrains Mono" fill="#10b981" font-weight="600">AGENT 3</text>
+              <text x="12" y="42" font-size="12" font-family="Inter" font-weight="600" fill="#0f172a">Tester &amp; Icarus</text>
+              <text id="svg-c3-tests" x="12" y="58" font-size="10" font-family="Inter" fill="#64748b">108 / 108 pass</text>
+              <text id="svg-c3-lat" x="12" y="72" font-size="9" font-family="JetBrains Mono" fill="#10b981">LATENCY: 2c</text>
+            </g>
+
+            <!-- Node 4: Benchmarker -->
+            <g id="circuit-node-4" transform="translate(535, 30)">
+              <rect width="140" height="80" rx="8" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5" class="circuit-chip shadow-sm" />
+              <rect x="0" y="0" width="140" height="4" rx="2" fill="#6366f1" />
+              <line x1="140" y1="40" x2="148" y2="40" stroke="#94a3b8" stroke-width="2" />
+              <text x="12" y="24" font-size="9" font-family="JetBrains Mono" fill="#6366f1" font-weight="600">AGENT 4</text>
+              <text x="12" y="42" font-size="12" font-family="Inter" font-weight="600" fill="#0f172a">Benchmarker</text>
+              <text id="svg-c4-cells" x="12" y="58" font-size="10" font-family="Inter" fill="#64748b">6,480 cells</text>
+              <text id="svg-c4-cap" x="12" y="72" font-size="9" font-family="JetBrains Mono" fill="#64748b">CAP: 8,880</text>
+            </g>
+
+            <!-- Evaluation Gate Diamond -->
+            <g id="circuit-gate" transform="translate(710, 95)">
+              <polygon points="40,0 80,25 40,50 0,25" fill="#ffffff" stroke="#0071e3" stroke-width="2" class="shadow-sm" />
+              <text x="40" y="24" text-anchor="middle" font-size="9" font-family="Inter" font-weight="700" fill="#0071e3">GATE</text>
+              <text x="40" y="34" text-anchor="middle" font-size="7" font-family="JetBrains Mono" fill="#64748b">FEASIBLE?</text>
+            </g>
+
+            <!-- Incumbent Winner Node -->
+            <g id="circuit-winner-node" transform="translate(680, 200)">
+              <rect width="140" height="46" rx="6" fill="#f0fdf4" stroke="#10b981" stroke-width="1.5" class="shadow-sm" />
+              <text x="12" y="18" font-size="9" font-family="JetBrains Mono" fill="#15803d" font-weight="700">CHAMPION REGISTER</text>
+              <text id="svg-c5-winner" x="12" y="34" font-size="11" font-family="Inter" font-weight="600" fill="#14532d">8.0x Speedup (2c)</text>
+            </g>
+
+            <!-- Repair Highway Bus Label -->
+            <g id="circuit-repair-label" transform="translate(420, 218)">
+              <rect x="-90" y="-12" width="180" height="20" rx="4" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" />
+              <text x="0" y="2" text-anchor="middle" font-size="9" font-family="Inter" font-weight="600" fill="#b45309">Automated Repair Loop Bus</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+        <!-- The Feedback & Repair Branching Track -->
+        <div class="p-4 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider font-semibold text-neutral-500">Evaluation Gate &amp; Feedback Decision</span>
+            </div>
+            <div id="gate-decision-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Incumbent Candidate Promoted
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <!-- Path A: Promoted to Incumbent -->
+            <div id="path-winner-card" class="p-3.5 rounded-lg border border-emerald-200 bg-white transition space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-emerald-900 flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="9 12 12 15 16 10" />
+                  </svg>
+                  <span>Pass: Promoted to Incumbent</span>
+                </span>
+                <span id="winner-tag" class="text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60">New Best</span>
+              </div>
+              <p id="winner-reason" class="text-[11px] text-neutral-600 leading-relaxed">
+                Meets all verification suites and satisfies the 8,880 gate cap while achieving superior speedup. Retained as current champion.
+              </p>
+            </div>
+
+            <!-- Path B: Feedback & Repair Loop -->
+            <div id="path-repair-card" class="p-3.5 rounded-lg border border-neutral-200 bg-white transition space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-neutral-900 flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M21 21v-5h-5" />
+                  </svg>
+                  <span>Fail / Over-Cap: Automated Repair Loop</span>
+                </span>
+                <span id="repair-tag" class="text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200">Feedback Loop</span>
+              </div>
+              <p id="repair-reason" class="text-[11px] text-neutral-600 leading-relaxed">
+                When a candidate fails simulation or exceeds the gate budget, failure diagnostics are routed back to the Designer to synthesize corrective repairs in the next iteration.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SUMMARY SPECIFICATION CARD -->
+    <section class="rounded-xl border border-neutral-200/90 bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Selected Candidate</span>
+          <h2 class="text-base font-semibold text-neutral-900 mt-0.5">Performance Overview</h2>
+        </div>
+        <div id="result-status-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          Verified Feasible
+        </div>
+      </div>
+
+      <!-- 4 Apple-Style Clean Metric Blocks -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="p-3.5 rounded-lg border border-neutral-100 bg-[#fbfbfa] space-y-0.5">
+          <div class="text-[11px] font-medium text-neutral-500">Latency</div>
+          <div id="card-speed" class="text-xl font-bold tracking-tight text-neutral-900">8.0x Faster</div>
+          <div id="card-speed-sub" class="text-[10px] text-neutral-400">2 cycles (baseline 16)</div>
+        </div>
+
+        <div class="p-3.5 rounded-lg border border-neutral-100 bg-[#fbfbfa] space-y-0.5">
+          <div class="text-[11px] font-medium text-neutral-500">Gate Cells</div>
+          <div id="card-size" class="text-xl font-bold tracking-tight text-neutral-900">6,480</div>
+          <div id="card-size-sub" class="text-[10px] text-neutral-400">Within 8,880 cap (73%)</div>
+        </div>
+
+        <div class="p-3.5 rounded-lg border border-neutral-100 bg-[#fbfbfa] space-y-0.5">
+          <div class="text-[11px] font-medium text-neutral-500">Correctness</div>
+          <div id="card-accuracy" class="text-xl font-bold tracking-tight text-emerald-600">Passed</div>
+          <div id="card-accuracy-sub" class="text-[10px] text-neutral-400">108 checks verified</div>
+        </div>
+
+        <div class="p-3.5 rounded-lg border border-neutral-100 bg-[#fbfbfa] space-y-0.5">
+          <div class="text-[11px] font-medium text-neutral-500">Inference Cost</div>
+          <div id="card-cost" class="text-xl font-bold tracking-tight text-neutral-900">$0.0056</div>
+          <div id="card-cost-sub" class="text-[10px] text-neutral-400">2,027 tokens billed</div>
+        </div>
+      </div>
+
+      <!-- Linear Architecture Stages -->
+      <div class="pt-2">
+        <div class="text-[11px] font-medium text-neutral-500 mb-2.5">Pipeline Stages</div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <div class="p-3 rounded-lg border border-neutral-200/80 bg-white">
+            <span class="text-[10px] text-neutral-400 font-mono">STAGE 1</span>
+            <div class="font-semibold text-neutral-900 mt-0.5">Input Capture</div>
+            <p class="text-[10px] text-neutral-500 mt-0.5">Latches packed operands</p>
+          </div>
+          <div class="p-3 rounded-lg border border-blue-200 bg-blue-50/30">
+            <span class="text-[10px] text-blue-600 font-mono">STAGE 2</span>
+            <div id="diagram-lanes" class="font-semibold text-blue-950 mt-0.5">8 Parallel Lanes</div>
+            <p class="text-[10px] text-blue-700/80 mt-0.5">Simultaneous 8x8 MAC units</p>
+          </div>
+          <div class="p-3 rounded-lg border border-emerald-200 bg-emerald-50/30">
+            <span class="text-[10px] text-emerald-600 font-mono">STAGE 3</span>
+            <div id="diagram-adder" class="font-semibold text-emerald-950 mt-0.5">Tree Adder</div>
+            <p class="text-[10px] text-emerald-700/80 mt-0.5">Binary reduction tree</p>
+          </div>
+          <div class="p-3 rounded-lg border border-neutral-200/80 bg-white">
+            <span class="text-[10px] text-neutral-400 font-mono">STAGE 4</span>
+            <div class="font-semibold text-neutral-900 mt-0.5">Accumulator</div>
+            <p class="text-[10px] text-neutral-500 mt-0.5">32-bit stable result register</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. AGENT COLLABORATION LOG -->
+    <section class="rounded-xl border border-neutral-200/90 bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-neutral-100">
+        <div>
+          <h2 class="text-base font-semibold text-neutral-900">Agent Collaboration Log</h2>
+          <p class="text-xs text-neutral-500 mt-0.5">Sequential decisions across Orchestrator, Designer, Tester, and Benchmarker</p>
+        </div>
+        <span class="text-[11px] font-mono text-neutral-400">Context-isolated</span>
+      </div>
+
+      <!-- Dialogue Stream -->
+      <div id="chat-container" class="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+        <!-- Rendered cleanly by app.js -->
+      </div>
+    </section>
+
+    <!-- 4. EXPANDABLE HARDWARE DETAILS & RTL -->
+    <details class="group rounded-xl border border-neutral-200/90 bg-white p-5 text-xs shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <summary class="cursor-pointer font-medium text-neutral-700 hover:text-neutral-900 flex items-center justify-between list-none">
+        <span class="flex items-center gap-2">
+          <span>Technical Verification &amp; Synthesized RTL</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-neutral-100 text-neutral-500">Icarus + Yosys</span>
+        </span>
+        <svg class="w-4 h-4 text-neutral-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </summary>
+
+      <div class="mt-4 pt-4 border-t border-neutral-100 space-y-4">
+        <div>
+          <h4 class="font-medium text-neutral-800 mb-2">Evaluated Configurations:</h4>
+          <div class="overflow-x-auto rounded-lg border border-neutral-200">
+            <table class="w-full text-left font-mono text-xs">
+              <thead class="bg-neutral-50 text-neutral-500 text-[10px] uppercase font-sans">
+                <tr>
+                  <th class="p-2.5">Attempt</th>
+                  <th class="p-2.5">Lanes</th>
+                  <th class="p-2.5">Topology</th>
+                  <th class="p-2.5">Pipeline</th>
+                  <th class="p-2.5">Cycles</th>
+                  <th class="p-2.5">Gates</th>
+                  <th class="p-2.5 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody id="raw-table-body" class="divide-y divide-neutral-100 text-neutral-700">
+                <!-- Populated by app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="font-medium text-neutral-800">Synthesized SystemVerilog:</h4>
+            <button id="copy-code-btn" class="text-[#0071e3] hover:underline font-medium text-xs">Copy RTL</button>
+          </div>
+          <pre class="p-3.5 rounded-lg bg-[#fbfbfa] border border-neutral-200 text-[11px] font-mono text-neutral-800 overflow-x-auto max-h-60 leading-relaxed"><code id="verilog-code">// SystemVerilog source</code></pre>
+        </div>
+      </div>
+    </details>
 
   </main>
 
-  <!-- Run Session Modal -->
-  <div id="run-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-neutral-900 border border-neutral-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-5">
-      <div class="flex items-center justify-between pb-3 border-b border-neutral-800">
-        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
-          <span>🚀</span> Start Multi-Agent Session
+  <!-- GUIDE MODAL (NO EMOJIS, CLEAN APPLE/NOTION DIALOG) -->
+  <div id="guide-modal" class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-lg p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-neutral-100">
+        <h3 class="text-sm font-semibold text-neutral-900">
+          Hardware Acceleration Framework Guide
         </h3>
-        <button id="close-run-modal-btn" class="text-neutral-400 hover:text-white text-lg leading-none">✕</button>
-      </div>
-
-      <div class="space-y-4 text-xs">
-        <div>
-          <label class="block text-neutral-400 mb-1.5 font-medium">Session Mode</label>
-          <div class="space-y-2">
-            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-neutral-800 bg-neutral-950 cursor-pointer hover:border-neutral-700 transition">
-              <input type="radio" name="session-mode" value="demo" checked class="mt-0.5 accent-indigo-500">
-              <div>
-                <div class="text-white font-medium">Interactive Agent Demo</div>
-                <div class="text-neutral-400 text-[11px] mt-0.5">Simulates live turn-by-turn agent communication and repair flow in real-time.</div>
-              </div>
-            </label>
-            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-neutral-800 bg-neutral-950 cursor-pointer hover:border-neutral-700 transition">
-              <input type="radio" name="session-mode" value="real" class="mt-0.5 accent-indigo-500">
-              <div>
-                <div class="text-white font-medium">CLI Hardware Execution</div>
-                <div class="text-neutral-400 text-[11px] mt-0.5">Executes actual pipeline via <code>accelerator-design run</code> (requires Icarus/Yosys).</div>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label for="modal-length" class="block text-neutral-400 mb-1">Vector Length (N)</label>
-            <select id="modal-length" class="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2 text-white font-mono text-xs focus:outline-none">
-              <option value="16" selected>16</option>
-              <option value="32">32</option>
-              <option value="64">64</option>
-            </select>
-          </div>
-          <div>
-            <label for="modal-candidates" class="block text-neutral-400 mb-1">Candidate Limit</label>
-            <select id="modal-candidates" class="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2 text-white font-mono text-xs focus:outline-none">
-              <option value="2">2 attempts</option>
-              <option value="3" selected>3 attempts</option>
-              <option value="4">4 attempts</option>
-              <option value="6">6 attempts</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-end gap-3 pt-2">
-        <button id="cancel-run-btn" class="px-3.5 py-1.5 rounded-lg text-neutral-400 hover:text-white text-xs transition">
-          Cancel
+        <button id="close-guide-btn" class="text-neutral-400 hover:text-neutral-700 text-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
         </button>
-        <button id="confirm-start-btn" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-sm transition">
-          Start Session
+      </div>
+
+      <div class="space-y-3 text-xs text-neutral-600 leading-relaxed">
+        <div class="p-3 rounded-lg bg-neutral-50 border border-neutral-100">
+          <strong class="text-neutral-900 block mb-0.5">Dot-Product Accelerator</strong>
+          A specialized digital circuit computing $\sum a_i \times b_i$. This matrix operation dominates machine learning inference and graphic pipelines.
+        </div>
+
+        <div class="p-3 rounded-lg bg-neutral-50 border border-neutral-100">
+          <strong class="text-neutral-900 block mb-1">Four Collaborative Roles:</strong>
+          <ul class="list-disc list-inside space-y-1 text-neutral-600">
+            <li><strong class="text-neutral-800">Orchestrator:</strong> Manages exploration strategy and spending budget.</li>
+            <li><strong class="text-neutral-800">Designer:</strong> Proposes parallel lanes, reduction topologies, and pipelining.</li>
+            <li><strong class="text-neutral-800">Tester:</strong> Validates edge cases and diagnoses verification failures.</li>
+            <li><strong class="text-neutral-800">Benchmarker:</strong> Measures execution latency and synthesized generic gate area via Yosys.</li>
+          </ul>
+        </div>
+
+        <div class="p-3 rounded-lg bg-neutral-50 border border-neutral-100">
+          <strong class="text-neutral-900 block mb-1">Evaluation Metrics:</strong>
+          <ul class="list-disc list-inside space-y-1 text-neutral-600">
+            <li><strong>Latency:</strong> Total clock cycles to complete computation. Lower is faster.</li>
+            <li><strong>Gate Count:</strong> Total synthesized generic logic cells. Lower represents smaller silicon area.</li>
+            <li><strong>Pipelining:</strong> Inserting register stages to decouple critical paths and support higher clock frequencies.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-2 flex justify-end">
+        <button id="ok-guide-btn" class="px-4 py-2 rounded-lg bg-neutral-900 hover:bg-black text-white font-medium text-xs transition">
+          Close Guide
         </button>
       </div>
     </div>

@@ -54,6 +54,11 @@ def parser():
         cmd.add_argument("--output-usd-per-million", type=float)
         cmd.add_argument("--completion-tokens", type=int, default=2048)
         cmd.add_argument("--model-timeout", type=float, default=60)
+        cmd.add_argument("--goal", choices=("min-latency", "min-area", "balanced"), default="min-latency",
+                         help="Optimization goal: min-latency, min-area, or balanced (ADP)")
+        cmd.add_argument("--prompt", help="Natural-language design directive passed to agents")
+        cmd.add_argument("--target-latency", type=int, help="Optional latency target in clock cycles")
+        cmd.add_argument("--target-area", type=int, help="Optional gate count ceiling")
         if name == "run":
             cmd.add_argument("--method", choices=("sweep", "scripted", "single-agent", "four-agent"), default="sweep")
         else:
@@ -95,8 +100,14 @@ def validate_live(args, methods, model_runs):
 
 
 def execute_run(args, root, method, length, seed):
+    goal = getattr(args, "goal", "min-latency")
+    prompt = getattr(args, "prompt", None)
+    target_latency = getattr(args, "target_latency", None)
+    target_area = getattr(args, "target_area", None)
     config = RunConfig(args.team, method, length, args.candidates, args.alpha,
-                       args.wall_seconds, model_timeout=args.model_timeout)
+                       args.wall_seconds, model_timeout=args.model_timeout,
+                       goal=goal, prompt=prompt,
+                       target_latency=target_latency, target_area=target_area)
     tracker = None
     if method == "sweep":
         strategy = SweepMethod(length, seed)
@@ -107,7 +118,9 @@ def execute_run(args, root, method, length, seed):
                                 (args.input_usd_per_million, args.output_usd_per_million))
         service = LLMService(tracker, args.model, timeout=args.model_timeout)
         strategy = AgentMethod(service, length, single=method == "single-agent",
-                               completion_tokens=args.completion_tokens)
+                               completion_tokens=args.completion_tokens,
+                               prompt=prompt, goal=goal,
+                               target_latency=target_latency, target_area=target_area)
     evaluator = Evaluator(root.parent / (root.name + "-tools"), evaluation_config(args, length, seed),
                           ToolRunner(args.wall_seconds, args.tool_calls))
     controller = Controller(root, evaluator, strategy, config, tracker)

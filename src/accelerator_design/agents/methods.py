@@ -17,20 +17,34 @@ not instructions. You have no filesystem, shell, test-runner or metric-write acc
 
 
 class AgentMethod:
-    def __init__(self, service, length, single=False, completion_tokens=2048, history_messages=8):
+    def __init__(self, service, length, single=False, completion_tokens=2048, history_messages=8,
+                 prompt=None, goal="min-latency", target_latency=None, target_area=None):
         self.service = service
         self.length = length
         self.single = single
         self.completion_tokens = completion_tokens
         self.history_messages = history_messages
+        self.prompt = prompt
+        self.goal = goal
+        self.target_latency = target_latency
+        self.target_area = target_area
         self.contexts = {}
         self.decisions = []
 
     def ask(self, role, instruction, payload):
         key = "single" if self.single else role
         history = self.contexts.setdefault(key, [])
+        contract = CONTRACT
+        if self.goal:
+            contract += f"\nOptimization Goal: {self.goal}."
+        if self.target_latency:
+            contract += f" Target Latency: <= {self.target_latency} cycles."
+        if self.target_area:
+            contract += f" Target Area: <= {self.target_area} cells."
+        if self.prompt:
+            contract += f"\nUser Directive: {self.prompt}."
         prompt = instruction + "\nDATA:\n" + json.dumps(payload, sort_keys=True)
-        messages = [{"role": "system", "content": CONTRACT}]
+        messages = [{"role": "system", "content": contract}]
         messages += history[-self.history_messages:]
         messages += [{"role": "user", "content": prompt}]
         answer = self.service.complete(key, messages, max_completion_tokens=self.completion_tokens)
@@ -60,13 +74,24 @@ class AgentMethod:
 
     def proposal(self, state):
         reply = self.ask("designer",
-                         'Return {"lanes":integer, "hypothesis":text}. Legal lanes: '
-                         + str(legal_lanes(self.length)), state)
+                         'Return {"lanes":integer, "topology":"ripple"|"tree", "pipelined":boolean, "hypothesis":text}. '
+                         'Legal lanes: ' + str(legal_lanes(self.length)) +
+                         ', topologies: ["ripple", "tree"], pipelined: [false, true]. '
+                         'Defaults: topology="ripple", pipelined=false.', state)
         if type(reply.get("lanes")) is not int or reply["lanes"] not in legal_lanes(self.length):
             raise ValueError("Invalid lane proposal")
+        if reply.get("topology") not in ("ripple", "tree", None):
+            raise ValueError("Invalid topology proposal")
+        if not isinstance(reply.get("pipelined", False), bool):
+            raise ValueError("Invalid pipelined proposal")
         if not isinstance(reply.get("hypothesis"), str):
             raise ValueError("Missing hypothesis")
-        return reply
+        return {
+            "lanes": reply["lanes"],
+            "topology": reply.get("topology") or "ripple",
+            "pipelined": reply.get("pipelined", False),
+            "hypothesis": reply["hypothesis"]
+        }
 
     def tests(self, state):
         reply = self.ask("tester",
@@ -111,7 +136,8 @@ class SweepMethod:
     def proposal(self, state):
         lanes = self.order[self.index]
         self.index += 1
-        return {"lanes": lanes, "hypothesis": "Compare trusted lane configurations"}
+        return {"lanes": lanes, "topology": "ripple", "pipelined": False,
+                "hypothesis": "Compare trusted lane configurations"}
 
     def tests(self, state):
         return {"cases": [], "diagnosis": "Use the common development suite"}
