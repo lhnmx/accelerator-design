@@ -168,9 +168,9 @@ function updateLiveBanner(st) {
   document.querySelectorAll("#live-stages .stage-chip").forEach((chip) => {
     const isThis = chip.dataset.stage === activePhase && st.running;
     if (isThis) {
-      chip.className = "stage-chip px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-400 text-blue-700 text-center font-semibold animate-pulse";
+      chip.className = "stage-chip px-2.5 py-1.5 rounded-md bg-blue-50 border border-blue-400 text-blue-700 text-center font-semibold animate-pulse";
     } else {
-      chip.className = "stage-chip px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-500 text-center";
+      chip.className = "stage-chip px-2.5 py-1.5 rounded-md bg-zinc-100 border border-zinc-200 text-zinc-500 text-center";
     }
   });
 }
@@ -255,7 +255,7 @@ function renderKpis(run) {
     el("kpi-size").textContent = Number(selected.resources).toLocaleString();
     el("kpi-size-pct").textContent = `${pct}% of ${Number(cap).toLocaleString()}`;
     el("kpi-size-bar").style.width = `${pct}%`;
-    el("kpi-size-bar").className = `h-full rounded-full transition-all ${pct > 100 ? "bg-amber-500" : "bg-blue-600"}`;
+    el("kpi-size-bar").className = `h-full rounded-full transition-all ${pct > 100 ? "bg-amber-500" : "bg-zinc-800"}`;
   } else {
     el("kpi-size").textContent = "—";
     el("kpi-size-pct").textContent = "";
@@ -371,9 +371,9 @@ function renderChipSection(run) {
 
   // 5 Knob Badges
   const knob = (name, val, isChanged) => `
-    <div class="p-2 rounded-lg border ${isChanged ? "border-blue-400 bg-blue-50/50" : "border-slate-200 bg-slate-50/60"}">
-      <div class="text-[10px] text-slate-400 uppercase font-medium">${name}</div>
-      <div class="text-xs font-mono font-semibold text-slate-900 mt-0.5">${val}</div>
+    <div class="p-2 rounded-lg border ${isChanged ? "border-blue-400 bg-blue-50/40" : "border-zinc-200 bg-zinc-50/70"}">
+      <div class="text-[10px] text-zinc-400 uppercase font-medium">${name}</div>
+      <div class="text-xs font-mono font-semibold text-zinc-900 mt-0.5">${val}</div>
     </div>
   `;
   el("knob-strip").innerHTML = [
@@ -394,175 +394,182 @@ function buildChipSvg(c, ch) {
   const storageMode = c.storage_mode || "mux";
   const adderType = c.adder_type || "behavioral";
 
-  // Light ceramic IC package & silicon die frame (viewBox 760 x 260)
+  const ledColor = c.selected ? "#10b981" : c.feasible === false ? "#f59e0b" : "#3b82f6";
+
+  // Unified monochrome ceramic IC package & etched silicon die (viewBox 760 x 250)
   let svg = `
     <defs>
       <pattern id="die-grid" width="16" height="16" patternUnits="userSpaceOnUse">
-        <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#e2e8f0" stroke-width="0.7" />
+        <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#e4e4e7" stroke-width="0.6" />
       </pattern>
-      <linearGradient id="gold-pin" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#f59e0b"/>
-        <stop offset="50%" stop-color="#fcd34d"/>
-        <stop offset="100%" stop-color="#d97706"/>
+      <linearGradient id="metal-pin" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#d4d4d8"/>
+        <stop offset="50%" stop-color="#f4f4f5"/>
+        <stop offset="100%" stop-color="#a1a1aa"/>
       </linearGradient>
     </defs>
   `;
 
-  // Top & Bottom Gold IC Pins
+  // Top & Bottom Brushed-Metal IC Pins
   for (let i = 0; i < 14; i++) {
     const px = 110 + i * 42;
-    svg += `<rect x="${px}" y="8" width="14" height="14" rx="2" fill="url(#gold-pin)" stroke="#b45309" stroke-width="0.6" />`;
-    svg += `<rect x="${px}" y="238" width="14" height="14" rx="2" fill="url(#gold-pin)" stroke="#b45309" stroke-width="0.6" />`;
+    svg += `<rect x="${px}" y="6" width="14" height="14" rx="2" fill="url(#metal-pin)" stroke="#a1a1aa" stroke-width="0.6" />`;
+    svg += `<rect x="${px}" y="230" width="14" height="14" rx="2" fill="url(#metal-pin)" stroke="#a1a1aa" stroke-width="0.6" />`;
   }
 
   // Left Input Pins + Labels
   const leftPins = [
-    { y: 55, label: "clk" },
-    { y: 85, label: "rst" },
-    { y: 115, label: "start" },
-    { y: 155, label: "a[8N]" },
-    { y: 195, label: "b[8N]" },
+    { y: 50, label: "clk" },
+    { y: 80, label: "rst" },
+    { y: 110, label: "start" },
+    { y: 150, label: "a[8N]" },
+    { y: 190, label: "b[8N]" },
   ];
   leftPins.forEach((p) => {
-    svg += `<rect x="18" y="${p.y}" width="26" height="12" rx="2" fill="url(#gold-pin)" stroke="#b45309" stroke-width="0.6" />`;
-    svg += `<text x="52" y="${p.y + 9}" font-size="8" font-family="JetBrains Mono, monospace" fill="#475569">${p.label}</text>`;
+    svg += `<rect x="18" y="${p.y}" width="26" height="12" rx="2" fill="url(#metal-pin)" stroke="#a1a1aa" stroke-width="0.6" />`;
+    svg += `<text x="52" y="${p.y + 9}" font-size="8" font-family="JetBrains Mono, monospace" fill="#52525b">${p.label}</text>`;
   });
 
   // Right Output Pins + Labels
   const rightPins = [
-    { y: 75, label: "busy" },
-    { y: 120, label: "done" },
-    { y: 175, label: "result[31:0]" },
+    { y: 70, label: "busy" },
+    { y: 115, label: "done" },
+    { y: 170, label: "result[31:0]" },
   ];
   rightPins.forEach((p) => {
-    svg += `<rect x="716" y="${p.y}" width="26" height="12" rx="2" fill="url(#gold-pin)" stroke="#b45309" stroke-width="0.6" />`;
-    svg += `<text x="708" y="${p.y + 9}" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="#475569">${p.label}</text>`;
+    svg += `<rect x="716" y="${p.y}" width="26" height="12" rx="2" fill="url(#metal-pin)" stroke="#a1a1aa" stroke-width="0.6" />`;
+    svg += `<text x="708" y="${p.y + 9}" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="#52525b">${p.label}</text>`;
   });
 
-  // Light IC Package & Etched Silicon Die
+  // Ceramic IC Package & Etched Silicon Die
   svg += `
-    <rect x="44" y="22" width="672" height="216" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="2" />
-    <circle cx="60" cy="38" r="5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1" />
-    <rect x="86" y="34" width="566" height="192" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
-    <rect x="86" y="34" width="566" height="192" rx="8" fill="url(#die-grid)" />
-    <text x="96" y="48" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">SILICON DIE · DOT_PRODUCT · ${lanes}L-${topo.toUpperCase()}</text>
+    <rect x="44" y="20" width="672" height="210" rx="12" fill="#ffffff" stroke="#a1a1aa" stroke-width="1.5" />
+    <circle cx="60" cy="36" r="4.5" fill="#f4f4f5" stroke="#a1a1aa" stroke-width="1" />
+    <circle cx="700" cy="36" r="4" fill="${ledColor}" />
+    <rect x="86" y="32" width="566" height="186" rx="8" fill="#fafafa" stroke="#d4d4d8" stroke-width="1.2" />
+    <rect x="86" y="32" width="566" height="186" rx="8" fill="url(#die-grid)" />
+    <text x="96" y="46" font-size="8" font-family="JetBrains Mono, monospace" fill="#71717a">DOT_PRODUCT_IC · ${lanes}L · ${topo.toUpperCase()}</text>
   `;
+
+  // Helper for block colors: neutral zinc by default, crisp cobalt blue (#2563eb) when changed
+  const blk = (isChanged) => ({
+    stroke: isChanged ? "#2563eb" : "#d4d4d8",
+    bg: isChanged ? "#eff6ff" : "#ffffff",
+    accent: isChanged ? "#2563eb" : "#52525b",
+    cellBg: isChanged ? "#dbeafe" : "#f4f4f5",
+    cellStroke: isChanged ? "#3b82f6" : "#d4d4d8",
+    wire: isChanged ? "#2563eb" : "#a1a1aa",
+  });
 
   // Block 1: Input Buffer (x: 98..194)
-  const bufStroke = ch.storage ? "#0284c7" : "#94a3b8";
-  const bufBg = ch.storage ? "#e0f2fe" : "#ffffff";
+  const b1 = blk(ch.storage);
   svg += `
-    <rect x="98" y="60" width="96" height="150" rx="6" fill="${bufBg}" stroke="${bufStroke}" stroke-width="${ch.storage ? 2 : 1.2}" />
-    <text x="146" y="76" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#0f172a">INPUT BUFFER</text>
-    <text x="146" y="90" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="#0284c7">${storageMode === "shift" ? "SHIFT REG" : "INDEX MUX"}</text>
+    <rect x="98" y="56" width="96" height="148" rx="6" fill="${b1.bg}" stroke="${b1.stroke}" stroke-width="${ch.storage ? 1.8 : 1.2}" />
+    <text x="146" y="72" text-anchor="middle" font-size="9" font-weight="600" font-family="Inter, sans-serif" fill="#18181b">INPUT BUFFER</text>
+    <text x="146" y="85" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="${b1.accent}">${storageMode === "shift" ? "SHIFT REG" : "INDEX MUX"}</text>
   `;
   for (let i = 0; i < 4; i++) {
-    const ry = 104 + i * 22;
-    svg += `<rect x="110" y="${ry}" width="72" height="14" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />`;
+    const ry = 99 + i * 22;
+    svg += `<rect x="110" y="${ry}" width="72" height="14" rx="2" fill="${b1.cellBg}" stroke="${b1.cellStroke}" />`;
     if (storageMode === "shift" && i < 3) {
-      svg += `<path d="M 146 ${ry + 14} L 146 ${ry + 22}" stroke="#0284c7" stroke-width="1.2" />`;
+      svg += `<path d="M 146 ${ry + 14} L 146 ${ry + 22}" stroke="${b1.accent}" stroke-width="1.2" />`;
     }
   }
-  svg += `<text x="146" y="200" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">${storageMode === "shift" ? `>> ${8 * lanes}b/cyc` : `idx += ${lanes}`}</text>`;
+  svg += `<text x="146" y="195" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#71717a">${storageMode === "shift" ? `>> ${8 * lanes}b/cyc` : `idx += ${lanes}`}</text>`;
 
   // Interconnect: Buffer -> MAC Array
-  svg += `<line x1="194" y1="135" x2="218" y2="135" stroke="#0284c7" stroke-width="2" class="signal-trace" />`;
+  svg += `<line x1="194" y1="130" x2="218" y2="130" stroke="${b1.wire}" stroke-width="1.8" class="signal-trace" />`;
 
   // Block 2: Parallel MAC Array (x: 218..364)
-  const macStroke = ch.lanes ? "#2563eb" : "#94a3b8";
-  const macBg = ch.lanes ? "#eff6ff" : "#ffffff";
+  const b2 = blk(ch.lanes);
   svg += `
-    <rect x="218" y="56" width="146" height="158" rx="6" fill="${macBg}" stroke="${macStroke}" stroke-width="${ch.lanes ? 2 : 1.2}" />
-    <text x="291" y="72" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#0f172a">MAC ARRAY (×${lanes})</text>
+    <rect x="218" y="54" width="146" height="152" rx="6" fill="${b2.bg}" stroke="${b2.stroke}" stroke-width="${ch.lanes ? 1.8 : 1.2}" />
+    <text x="291" y="70" text-anchor="middle" font-size="9" font-weight="600" font-family="Inter, sans-serif" fill="#18181b">MAC ARRAY (×${lanes})</text>
   `;
   const cellsToDraw = Math.min(lanes, 16);
   const cols = lanes === 1 ? 1 : lanes <= 4 ? 2 : 4;
   const rows = Math.ceil(cellsToDraw / cols);
   const cellW = Math.floor(120 / cols) - 4;
-  const cellH = Math.min(24, Math.floor(110 / rows) - 4);
+  const cellH = Math.min(23, Math.floor(106 / rows) - 4);
   for (let i = 0; i < cellsToDraw; i++) {
     const r = Math.floor(i / cols);
     const col = i % cols;
     const cx = 232 + col * (cellW + 4);
-    const cy = 84 + r * (cellH + 4);
+    const cy = 81 + r * (cellH + 4);
     svg += `
-      <rect x="${cx}" y="${cy}" width="${cellW}" height="${cellH}" rx="3" fill="#dbeafe" stroke="#3b82f6" stroke-width="1" />
-      <text x="${cx + cellW / 2}" y="${cy + cellH / 2 + 3}" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#1d4ed8">×</text>
+      <rect x="${cx}" y="${cy}" width="${cellW}" height="${cellH}" rx="3" fill="${b2.cellBg}" stroke="${b2.cellStroke}" stroke-width="1" />
+      <text x="${cx + cellW / 2}" y="${cy + cellH / 2 + 3}" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="${b2.accent}">×</text>
     `;
   }
-  if (lanes > 16) {
-    svg += `<text x="291" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#2563eb">+${lanes - 16} more lanes</text>`;
-  } else {
-    svg += `<text x="291" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">8b × 8b signed</text>`;
-  }
+  svg += `<text x="291" y="198" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#71717a">${lanes > 16 ? `+${lanes - 16} more lanes` : "8b × 8b signed"}</text>`;
 
   // Interconnect: MAC -> Adder
-  svg += `<line x1="364" y1="135" x2="388" y2="135" stroke="#059669" stroke-width="2" class="signal-trace" />`;
+  svg += `<line x1="364" y1="130" x2="388" y2="130" stroke="${b2.wire}" stroke-width="1.8" class="signal-trace" />`;
 
   // Block 3: Adder Network (x: 388..524)
-  const addStroke = ch.topo || ch.adder ? "#059669" : "#94a3b8";
-  const addBg = ch.topo || ch.adder ? "#ecfdf5" : "#ffffff";
+  const b3 = blk(ch.topo || ch.adder);
   const addLabel = lanes === 1 ? "PASS-THRU" : adderType === "carry_save" ? "CARRY-SAVE" : topo === "tree" ? "ADDER TREE" : "RIPPLE CHAIN";
   svg += `
-    <rect x="388" y="56" width="136" height="158" rx="6" fill="${addBg}" stroke="${addStroke}" stroke-width="${ch.topo || ch.adder ? 2 : 1.2}" />
-    <text x="456" y="72" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#0f172a">${addLabel}</text>
+    <rect x="388" y="54" width="136" height="152" rx="6" fill="${b3.bg}" stroke="${b3.stroke}" stroke-width="${ch.topo || ch.adder ? 1.8 : 1.2}" />
+    <text x="456" y="70" text-anchor="middle" font-size="9" font-weight="600" font-family="Inter, sans-serif" fill="#18181b">${addLabel}</text>
   `;
   if (lanes === 1) {
-    svg += `<line x1="400" y1="135" x2="512" y2="135" stroke="#059669" stroke-width="2" />`;
+    svg += `<line x1="400" y1="130" x2="512" y2="130" stroke="${b3.accent}" stroke-width="1.8" />`;
   } else if (adderType === "carry_save") {
     svg += `
-      <rect x="404" y="92" width="104" height="28" rx="4" fill="#d1fae5" stroke="#10b981" />
-      <text x="456" y="110" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="#065f46">3:2 CSA TREE</text>
-      <line x1="456" y1="120" x2="456" y2="142" stroke="#10b981" stroke-width="1.5" />
-      <rect x="414" y="142" width="84" height="26" rx="4" fill="#d1fae5" stroke="#10b981" />
-      <text x="456" y="159" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="#065f46">FINAL CPA +</text>
+      <rect x="404" y="88" width="104" height="28" rx="4" fill="${b3.cellBg}" stroke="${b3.cellStroke}" />
+      <text x="456" y="106" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="${b3.accent}">3:2 CSA TREE</text>
+      <line x1="456" y1="116" x2="456" y2="138" stroke="${b3.accent}" stroke-width="1.4" />
+      <rect x="414" y="138" width="84" height="26" rx="4" fill="${b3.cellBg}" stroke="${b3.cellStroke}" />
+      <text x="456" y="155" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="${b3.accent}">FINAL CPA +</text>
     `;
   } else if (topo === "tree") {
-    const lvl1 = [96, 122, 148, 174];
-    const lvl2 = [109, 161];
+    const lvl1 = [92, 118, 144, 170];
+    const lvl2 = [105, 157];
     lvl1.forEach((y, i) => {
-      svg += `<line x1="418" y1="${y}" x2="456" y2="${lvl2[Math.floor(i / 2)]}" stroke="#10b981" stroke-width="1.2" />`;
-      svg += `<circle cx="418" cy="${y}" r="7" fill="#d1fae5" stroke="#10b981" />`;
+      svg += `<line x1="418" y1="${y}" x2="456" y2="${lvl2[Math.floor(i / 2)]}" stroke="${b3.cellStroke}" stroke-width="1.2" />`;
+      svg += `<circle cx="418" cy="${y}" r="7" fill="${b3.cellBg}" stroke="${b3.cellStroke}" />`;
     });
     lvl2.forEach((y) => {
-      svg += `<line x1="456" y1="${y}" x2="494" y2="135" stroke="#10b981" stroke-width="1.4" />`;
-      svg += `<circle cx="456" cy="${y}" r="8" fill="#d1fae5" stroke="#10b981" />`;
+      svg += `<line x1="456" y1="${y}" x2="494" y2="131" stroke="${b3.cellStroke}" stroke-width="1.3" />`;
+      svg += `<circle cx="456" cy="${y}" r="8" fill="${b3.cellBg}" stroke="${b3.cellStroke}" />`;
     });
-    svg += `<circle cx="494" cy="135" r="9" fill="#d1fae5" stroke="#10b981" /><text x="494" y="138" text-anchor="middle" font-size="9" fill="#065f46">+</text>`;
+    svg += `<circle cx="494" cy="131" r="9" fill="${b3.cellBg}" stroke="${b3.cellStroke}" /><text x="494" y="134" text-anchor="middle" font-size="9" fill="${b3.accent}">+</text>`;
   } else {
     for (let i = 0; i < 4; i++) {
       const cx = 408 + i * 32;
-      if (i > 0) svg += `<line x1="${cx - 22}" y1="135" x2="${cx - 10}" y2="135" stroke="#10b981" stroke-width="1.5" />`;
-      svg += `<circle cx="${cx}" cy="135" r="9" fill="#d1fae5" stroke="#10b981" /><text x="${cx}" y="138" text-anchor="middle" font-size="9" fill="#065f46">+</text>`;
+      if (i > 0) svg += `<line x1="${cx - 22}" y1="130" x2="${cx - 10}" y2="130" stroke="${b3.cellStroke}" stroke-width="1.4" />`;
+      svg += `<circle cx="${cx}" cy="130" r="9" fill="${b3.cellBg}" stroke="${b3.cellStroke}" /><text x="${cx}" y="133" text-anchor="middle" font-size="9" fill="${b3.accent}">+</text>`;
     }
   }
-  svg += `<text x="456" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">${c.logic_depth ? `depth = ${c.logic_depth}` : "32-bit partial"}</text>`;
+  svg += `<text x="456" y="198" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#71717a">${c.logic_depth ? `depth = ${c.logic_depth}` : "32-bit partial"}</text>`;
 
   // Interconnect: Adder -> Pipeline
-  svg += `<line x1="524" y1="135" x2="542" y2="135" stroke="${pipelined ? "#7c3aed" : "#94a3b8"}" stroke-width="2" class="signal-trace" />`;
+  const b4 = blk(ch.pipe);
+  svg += `<line x1="524" y1="130" x2="542" y2="130" stroke="${b3.wire}" stroke-width="1.8" class="signal-trace" />`;
 
   // Block 4: Pipeline Register (x: 542..574)
   if (pipelined) {
     svg += `
-      <rect x="542" y="70" width="32" height="130" rx="4" fill="#f3e8ff" stroke="#7c3aed" stroke-width="${ch.pipe ? 2 : 1.5}" />
-      <polygon points="552,192 564,192 558,182" fill="none" stroke="#6d28d9" stroke-width="1.2" />
-      <text x="558" y="138" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#5b21b6" transform="rotate(-90 558 138)">DFF PIPE</text>
+      <rect x="542" y="66" width="32" height="128" rx="4" fill="${b4.bg}" stroke="${ch.pipe ? "#2563eb" : "#71717a"}" stroke-width="${ch.pipe ? 1.8 : 1.3}" />
+      <polygon points="552,186 564,186 558,176" fill="none" stroke="${b4.accent}" stroke-width="1.2" />
+      <text x="558" y="132" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#18181b" transform="rotate(-90 558 132)">DFF PIPE</text>
     `;
   } else {
     svg += `
-      <rect x="542" y="116" width="32" height="38" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="3 2" />
-      <line x1="542" y1="135" x2="574" y2="135" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 2" />
+      <rect x="542" y="111" width="32" height="38" rx="4" fill="#f4f4f5" stroke="#d4d4d8" stroke-dasharray="3 2" />
+      <line x1="542" y1="130" x2="574" y2="130" stroke="#a1a1aa" stroke-width="1.5" stroke-dasharray="3 2" />
     `;
   }
 
   // Interconnect: Pipeline -> Accumulator
-  svg += `<line x1="574" y1="135" x2="590" y2="135" stroke="#d97706" stroke-width="2" class="signal-trace" />`;
+  svg += `<line x1="574" y1="130" x2="590" y2="130" stroke="${b4.wire}" stroke-width="1.8" class="signal-trace" />`;
 
   // Block 5: 32-bit Accumulator (x: 590..644)
   svg += `
-    <rect x="590" y="75" width="54" height="120" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.3" />
-    <text x="617" y="128" text-anchor="middle" font-size="9" font-weight="600" font-family="Inter, sans-serif" fill="#78350f">ACC</text>
-    <text x="617" y="144" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#92400e">32-bit</text>
+    <rect x="590" y="70" width="54" height="120" rx="6" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.2" />
+    <text x="617" y="123" text-anchor="middle" font-size="9" font-weight="600" font-family="Inter, sans-serif" fill="#18181b">ACC</text>
+    <text x="617" y="139" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#71717a">32-bit</text>
   `;
 
   return svg;
@@ -602,27 +609,26 @@ function renderTradeoffChart(run) {
 
   const maxX = Math.max(cap * 1.1, ...pts.map((p) => p.x)) * 1.05;
   const maxY = Math.max(...pts.map((p) => p.y)) * 1.15;
-  const padL = 36, padR = 14, padT = 14, padB = 24;
+  const padL = 36, padR = 14, padT = 16, padB = 28;
   const W = 420 - padL - padR;
-  const H = 150 - padT - padB;
+  const H = 220 - padT - padB;
   const sx = (v) => padL + (v / maxX) * W;
   const sy = (v) => padT + H - (v / maxY) * H;
 
   const capX = sx(cap);
   let out = "";
-  // Soft gridlines
   for (let g = 1; g <= 3; g++) {
     const gy = padT + (H * g) / 4;
-    out += `<line x1="${padL}" y1="${gy}" x2="${420 - padR}" y2="${gy}" stroke="#f1f5f9" stroke-width="1" />`;
+    out += `<line x1="${padL}" y1="${gy}" x2="${420 - padR}" y2="${gy}" stroke="#f4f4f5" stroke-width="1" />`;
   }
 
   out += `
-    <line x1="${padL}" y1="${padT + H}" x2="${420 - padR}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
-    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
+    <line x1="${padL}" y1="${padT + H}" x2="${420 - padR}" y2="${padT + H}" stroke="#d4d4d8" stroke-width="1" />
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + H}" stroke="#d4d4d8" stroke-width="1" />
     <line x1="${capX}" y1="${padT}" x2="${capX}" y2="${padT + H}" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 3" />
     <text x="${capX - 4}" y="${padT + 10}" text-anchor="end" font-size="9" font-family="JetBrains Mono, monospace" fill="#ef4444">Cap ${cap.toLocaleString()}</text>
-    <text x="${padL + W / 2}" y="145" text-anchor="middle" font-size="9" fill="#64748b">Chip Size (Gates) →</text>
-    <text x="10" y="${padT + H / 2}" text-anchor="middle" font-size="9" fill="#64748b" transform="rotate(-90 10 ${padT + H / 2})">Cycles</text>
+    <text x="${padL + W / 2}" y="212" text-anchor="middle" font-size="9" fill="#71717a">Chip Size (Gates) →</text>
+    <text x="12" y="${padT + H / 2}" text-anchor="middle" font-size="9" fill="#71717a" transform="rotate(-90 12 ${padT + H / 2})">Cycles</text>
   `;
 
   // Pareto frontier among feasible points
