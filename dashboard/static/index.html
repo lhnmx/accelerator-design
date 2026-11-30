@@ -69,6 +69,27 @@
       </div>
     </section>
 
+    <!-- 1b. Live Execution Progress Banner (hidden when idle) -->
+    <section id="live-banner" class="hidden bg-slate-900 text-white rounded-xl border border-slate-800 p-4 shadow-md space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span id="live-dot" class="h-2.5 w-2.5 rounded-full bg-blue-400 animate-ping"></span>
+          <span id="live-title" class="text-xs font-semibold tracking-wide">Running Pipeline...</span>
+          <span id="live-detail" class="text-xs font-mono text-slate-300">Initializing...</span>
+        </div>
+        <span id="live-run-id" class="text-[11px] font-mono text-slate-400"></span>
+      </div>
+      <div id="live-stages" class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px] font-medium">
+        <div data-stage="baseline" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">1. Baseline</div>
+        <div data-stage="orchestrator" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">🎯 Orchestrator</div>
+        <div data-stage="designer" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">📐 Designer</div>
+        <div data-stage="tester" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">🧪 Tester</div>
+        <div data-stage="evaluating" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">⚡ Sim + Synth</div>
+        <div data-stage="benchmarker" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">📊 Benchmarker</div>
+      </div>
+      <div id="live-error" class="hidden text-xs font-mono text-red-300 bg-red-950/60 border border-red-800/70 rounded-lg p-2.5"></div>
+    </section>
+
     <!-- 2. Visual Hero: Chip Blueprint + 4 KPI Cards -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <!-- Left: Interactive Chip Blueprint (7 cols) -->
@@ -81,9 +102,9 @@
           <div id="step-pills" class="flex flex-wrap items-center gap-1"></div>
         </div>
 
-        <!-- Clean Visual SVG -->
-        <div class="rounded-xl bg-slate-50/70 border border-slate-200/80 p-3">
-          <svg id="chip-svg" class="w-full h-auto" viewBox="0 0 760 200" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+        <!-- Clean Silicon IC SVG -->
+        <div class="rounded-xl bg-slate-950 border border-slate-800 p-2.5 shadow-inner">
+          <svg id="chip-svg" class="w-full h-auto" viewBox="0 0 760 260" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
 
         <!-- 5 Visual Knob Badges -->

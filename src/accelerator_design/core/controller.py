@@ -92,6 +92,11 @@ class Controller:
         self.data["decisions"] = self.method.decisions
         write_json(self.root / "run.json", self.data)
 
+    def set_phase(self, phase, detail=None):
+        self.data["phase"] = phase
+        self.data["phase_detail"] = detail
+        self.checkpoint()
+
     def guarded_call(self, operation, state):
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
@@ -138,6 +143,7 @@ class Controller:
         reason = "candidate_limit"
         interrupted = False
         try:
+            self.set_phase("baseline", "Validating 1-lane baseline")
             baseline_source = render(1)
             baseline_hash = self.store.create(baseline_source)
             baseline = self.evaluate(baseline_source, [])
@@ -153,6 +159,7 @@ class Controller:
             while len(self.records) < self.config.candidate_limit:
                 state = self.state()
                 try:
+                    self.set_phase("orchestrator", f"Attempt {len(self.records)+1}: deciding next action")
                     action = self.guarded_call(self.method.action, state)
                     if action.get("action") == "stop":
                         reason = "explicit_stop"
@@ -187,6 +194,7 @@ class Controller:
                 try:
                     context = dict(state, parent_hash=parent,
                                    parent_source=self.store.read(parent), feedback=feedback)
+                    self.set_phase("designer", f"Attempt {attempt['number']}: proposing architecture")
                     proposal = self.guarded_call(self.method.proposal, context)
                     lanes = proposal.get("lanes")
                     if type(lanes) is not int or lanes not in legal_lanes(self.config.length):
@@ -212,10 +220,12 @@ class Controller:
                     )
                     candidate = self.store.create(source)
                     attempt.update(candidate_hash=candidate, proposal=proposal)
+                    self.set_phase("tester", f"Attempt {attempt['number']}: generating test vectors")
                     testing = self.guarded_call(self.method.tests, dict(context, candidate_hash=candidate,
                                                                        candidate_source=source))
                     cases = validate_cases(testing.get("cases"), self.config.length, maximum=8)
                     attempt["tester"] = testing
+                    self.set_phase("evaluating", f"Attempt {attempt['number']}: Icarus simulation + Yosys synthesis")
                     result = self.evaluate(source, cases)
                     attempt["result"] = result
                     eligible = self.eligible(result, candidate, cases)
@@ -286,6 +296,7 @@ class Controller:
                             attempt["diagnosis_error"] = str(error)
                         self.checkpoint()
                     if eligible:
+                        self.set_phase("benchmarker", f"Attempt {attempt['number']}: interpreting measurements")
                         attempt["benchmarker"] = self.guarded_call(self.method.interpret, {"metrics": result,
                                                                                        "selected": improved,
                                                                                        "resource_cap": self.cap})

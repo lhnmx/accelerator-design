@@ -66,10 +66,13 @@ el("build-btn").addEventListener("click", async () => {
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
+    selectedStepKey = null;
     setStatus("Running...", "bg-blue-500 animate-pulse");
+    updateLiveBanner({ running: true, status: "running", phase: "baseline", phase_detail: "Starting subprocess..." });
     startPolling();
   } catch (err) {
     setStatus(err.message || "Error", "bg-red-500");
+    updateLiveBanner({ running: false, status: "failed", error: err.message });
   } finally {
     btn.disabled = false;
     btn.classList.remove("opacity-60");
@@ -138,12 +141,59 @@ async function loadRunDetails(runId) {
   }
 }
 
+function updateLiveBanner(st) {
+  const banner = el("live-banner");
+  const errBox = el("live-error");
+  if (!banner) return;
+
+  if (!st || (st.status === "idle" && !st.running)) {
+    banner.classList.add("hidden");
+    return;
+  }
+
+  banner.classList.remove("hidden");
+  el("live-run-id").textContent = st.run_id ? `Run: ${st.run_id}` : "";
+
+  if (st.status === "failed") {
+    el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-red-500";
+    el("live-title").textContent = "Run Failed";
+    el("live-detail").textContent = "";
+    errBox.classList.remove("hidden");
+    errBox.textContent = st.error || "Unknown error";
+  } else if (!st.running && st.status === "completed") {
+    el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-emerald-400";
+    el("live-title").textContent = "Run Completed";
+    el("live-detail").textContent = "All results verified.";
+    errBox.classList.add("hidden");
+  } else {
+    el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-blue-400 animate-ping";
+    el("live-title").textContent = "Live Execution";
+    el("live-detail").textContent = st.phase_detail || "Working...";
+    errBox.classList.add("hidden");
+  }
+
+  const activePhase = st.phase || "baseline";
+  document.querySelectorAll("#live-stages .stage-chip").forEach((chip) => {
+    const isThis = chip.dataset.stage === activePhase && st.running;
+    if (isThis) {
+      chip.className = "stage-chip px-2.5 py-1.5 rounded-lg bg-blue-600/30 border border-blue-400 text-blue-200 text-center font-semibold animate-pulse";
+    } else {
+      chip.className = "stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center";
+    }
+  });
+}
+
 function startPolling() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     try {
       const sRes = await fetch("/api/status");
       const st = await sRes.json();
+      updateLiveBanner(st);
+      if (st.run_id && st.run_id !== currentRunId) {
+        currentRunId = st.run_id;
+        selectedStepKey = null;
+      }
       await loadRuns(false);
       if (!st.running) {
         clearInterval(pollTimer);
@@ -152,7 +202,7 @@ function startPolling() {
         await loadRuns(true);
       }
     } catch (_) {}
-  }, 1500);
+  }, 800);
 }
 
 // -------------------------------------------------------------
@@ -330,36 +380,187 @@ function renderChipSection(run) {
 }
 
 function buildChipSvg(c, ch) {
-  const box = (x, y, w, h, title, sub, active, highlight) => `
-    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10"
-      fill="${highlight ? "#eff6ff" : active ? "#ffffff" : "#f8fafc"}"
-      stroke="${highlight ? "#2563eb" : active ? "#94a3b8" : "#cbd5e1"}"
-      stroke-width="${highlight ? 2 : 1.5}" />
-    <text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle" font-size="12" font-weight="600" font-family="Inter, sans-serif" fill="#0f172a">${title}</text>
-    <text x="${x + w / 2}" y="${y + h / 2 + 14}" text-anchor="middle" font-size="10" font-family="JetBrains Mono, monospace" fill="#64748b">${sub}</text>
-  `;
-  const arrow = (x1, x2) => `
-    <line x1="${x1}" y1="100" x2="${x2 - 5}" y2="100" stroke="#94a3b8" stroke-width="2" />
-    <polygon points="${x2},100 ${x2 - 7},96 ${x2 - 7},104" fill="#94a3b8" />
+  const lanes = c.lanes || 1;
+  const topo = c.topology || "ripple";
+  const pipelined = Boolean(c.pipelined);
+  const storageMode = c.storage_mode || "mux";
+  const adderType = c.adder_type || "behavioral";
+
+  // Silicon die & IC package frame (viewBox 760 x 260)
+  let svg = `
+    <defs>
+      <pattern id="die-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+        <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#1e293b" stroke-width="0.6" />
+      </pattern>
+      <linearGradient id="gold-pin" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#d97706"/>
+        <stop offset="50%" stop-color="#fbbf24"/>
+        <stop offset="100%" stop-color="#b45309"/>
+      </linearGradient>
+    </defs>
   `;
 
-  const storageSub = c.storage_mode === "shift" ? `shift >> ${8 * c.lanes}` : `mux [index+${c.lanes}]`;
-  const laneSub = `${c.lanes} × (8b × 8b)`;
-  const adderTitle = c.adder_type === "carry_save" ? "Carry-Save" : (c.topology === "tree" ? "Adder Tree" : "Ripple Add");
-  const adderSub = c.lanes === 1 ? "pass-through" : (c.adder_type === "carry_save" ? "3:2 CSA + CPA" : c.topology);
-  const pipeSub = c.pipelined ? "partial_q reg" : "bypassed";
+  // Top & Bottom Gold IC Pins (VDD / GND / Control)
+  for (let i = 0; i < 14; i++) {
+    const px = 110 + i * 42;
+    svg += `<rect x="${px}" y="8" width="14" height="14" rx="2" fill="url(#gold-pin)" />`;
+    svg += `<rect x="${px}" y="238" width="14" height="14" rx="2" fill="url(#gold-pin)" />`;
+  }
 
-  return [
-    box(16, 45, 125, 110, "Input Buffer", storageSub, true, ch.storage),
-    arrow(141, 173),
-    box(173, 35, 140, 130, "Parallel MACs", laneSub, true, ch.lanes),
-    arrow(313, 345),
-    box(345, 35, 140, 130, adderTitle, adderSub, true, ch.topo || ch.adder),
-    arrow(485, 517),
-    box(517, 55, 105, 90, "Pipeline", pipeSub, c.pipelined, ch.pipe),
-    arrow(622, 654),
-    box(654, 45, 90, 110, "Result", "32-bit sum", true, false),
-  ].join("");
+  // Left Input Pins + Labels
+  const leftPins = [
+    { y: 55, label: "clk" },
+    { y: 85, label: "rst" },
+    { y: 115, label: "start" },
+    { y: 155, label: "a[8N]" },
+    { y: 195, label: "b[8N]" },
+  ];
+  leftPins.forEach((p) => {
+    svg += `<rect x="18" y="${p.y}" width="26" height="12" rx="2" fill="url(#gold-pin)" />`;
+    svg += `<text x="14" y="${p.y + 9}" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="#94a3b8"></text>`;
+    svg += `<text x="52" y="${p.y + 9}" font-size="8" font-family="JetBrains Mono, monospace" fill="#cbd5e1">${p.label}</text>`;
+  });
+
+  // Right Output Pins + Labels
+  const rightPins = [
+    { y: 75, label: "busy" },
+    { y: 120, label: "done" },
+    { y: 175, label: "result[31:0]" },
+  ];
+  rightPins.forEach((p) => {
+    svg += `<rect x="716" y="${p.y}" width="26" height="12" rx="2" fill="url(#gold-pin)" />`;
+    svg += `<text x="708" y="${p.y + 9}" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="#cbd5e1">${p.label}</text>`;
+  });
+
+  // Dark Epoxy IC Package & Etched Silicon Die
+  svg += `
+    <rect x="44" y="22" width="672" height="216" rx="14" fill="#0f172a" stroke="#334155" stroke-width="2" />
+    <circle cx="60" cy="38" r="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+    <rect x="86" y="34" width="566" height="192" rx="8" fill="#0b1120" stroke="#1e293b" stroke-width="1.5" />
+    <rect x="86" y="34" width="566" height="192" rx="8" fill="url(#die-grid)" />
+    <text x="96" y="48" font-size="8" font-family="JetBrains Mono, monospace" fill="#475569">SILICON DIE · DOT_PRODUCT · ${lanes}L-${topo.toUpperCase()}</text>
+  `;
+
+  // Block 1: Input Buffer (x: 98..198)
+  const bufStroke = ch.storage ? "#38bdf8" : "#334155";
+  const bufGlow = ch.storage ? "#0ea5e922" : "#1e293b66";
+  svg += `
+    <rect x="98" y="60" width="96" height="150" rx="6" fill="${bufGlow}" stroke="${bufStroke}" stroke-width="${ch.storage ? 2 : 1.2}" />
+    <text x="146" y="76" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#e2e8f0">INPUT BUFFER</text>
+    <text x="146" y="90" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="#38bdf8">${storageMode === "shift" ? "SHIFT REG" : "INDEX MUX"}</text>
+  `;
+  for (let i = 0; i < 4; i++) {
+    const ry = 104 + i * 22;
+    svg += `<rect x="110" y="${ry}" width="72" height="14" rx="2" fill="#1e293b" stroke="#334155" />`;
+    if (storageMode === "shift" && i < 3) {
+      svg += `<path d="M 146 ${ry + 14} L 146 ${ry + 22}" stroke="#38bdf8" stroke-width="1.2" />`;
+    }
+  }
+  svg += `<text x="146" y="200" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#94a3b8">${storageMode === "shift" ? `>> ${8 * lanes}b/cyc` : `idx += ${lanes}`}</text>`;
+
+  // Copper Interconnects: Buffer -> MAC Array
+  svg += `<line x1="194" y1="135" x2="218" y2="135" stroke="#38bdf8" stroke-width="2" />`;
+
+  // Block 2: Parallel MAC Array (x: 218..366)
+  const macStroke = ch.lanes ? "#60a5fa" : "#334155";
+  const macGlow = ch.lanes ? "#2563eb25" : "#1e293b66";
+  svg += `
+    <rect x="218" y="56" width="146" height="158" rx="6" fill="${macGlow}" stroke="${macStroke}" stroke-width="${ch.lanes ? 2 : 1.2}" />
+    <text x="291" y="72" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#e2e8f0">MAC ARRAY (×${lanes})</text>
+  `;
+  const cellsToDraw = Math.min(lanes, 16);
+  const cols = lanes === 1 ? 1 : lanes <= 4 ? 2 : 4;
+  const rows = Math.ceil(cellsToDraw / cols);
+  const cellW = Math.floor(120 / cols) - 4;
+  const cellH = Math.min(24, Math.floor(110 / rows) - 4);
+  for (let i = 0; i < cellsToDraw; i++) {
+    const r = Math.floor(i / cols);
+    const col = i % cols;
+    const cx = 232 + col * (cellW + 4);
+    const cy = 84 + r * (cellH + 4);
+    svg += `
+      <rect x="${cx}" y="${cy}" width="${cellW}" height="${cellH}" rx="3" fill="#1d4ed8" fill-opacity="0.35" stroke="#60a5fa" stroke-width="1" />
+      <text x="${cx + cellW / 2}" y="${cy + cellH / 2 + 3}" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#bfdbfe">×</text>
+    `;
+  }
+  if (lanes > 16) {
+    svg += `<text x="291" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#93c5fd">+${lanes - 16} more lanes</text>`;
+  } else {
+    svg += `<text x="291" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#94a3b8">8b × 8b signed</text>`;
+  }
+
+  // Interconnect: MAC -> Adder
+  svg += `<line x1="364" y1="135" x2="388" y2="135" stroke="#34d399" stroke-width="2" />`;
+
+  // Block 3: Adder Network (x: 388..524)
+  const addStroke = ch.topo || ch.adder ? "#34d399" : "#334155";
+  const addGlow = ch.topo || ch.adder ? "#05966925" : "#1e293b66";
+  const addLabel = lanes === 1 ? "PASS-THRU" : adderType === "carry_save" ? "CARRY-SAVE" : topo === "tree" ? "ADDER TREE" : "RIPPLE CHAIN";
+  svg += `
+    <rect x="388" y="56" width="136" height="158" rx="6" fill="${addGlow}" stroke="${addStroke}" stroke-width="${ch.topo || ch.adder ? 2 : 1.2}" />
+    <text x="456" y="72" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Inter, sans-serif" fill="#e2e8f0">${addLabel}</text>
+  `;
+  if (lanes === 1) {
+    svg += `<line x1="400" y1="135" x2="512" y2="135" stroke="#34d399" stroke-width="2" />`;
+  } else if (adderType === "carry_save") {
+    svg += `
+      <rect x="404" y="92" width="104" height="28" rx="4" fill="#065f46" fill-opacity="0.45" stroke="#34d399" />
+      <text x="456" y="110" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="#a7f3d0">3:2 CSA TREE</text>
+      <line x1="456" y1="120" x2="456" y2="142" stroke="#34d399" stroke-width="1.5" />
+      <rect x="414" y="142" width="84" height="26" rx="4" fill="#065f46" fill-opacity="0.45" stroke="#34d399" />
+      <text x="456" y="159" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono, monospace" fill="#a7f3d0">FINAL CPA +</text>
+    `;
+  } else if (topo === "tree") {
+    // Draw clean binary tree nodes
+    const lvl1 = [96, 122, 148, 174];
+    const lvl2 = [109, 161];
+    lvl1.forEach((y, i) => {
+      svg += `<line x1="418" y1="${y}" x2="456" y2="${lvl2[Math.floor(i / 2)]}" stroke="#34d399" stroke-width="1.2" />`;
+      svg += `<circle cx="418" cy="${y}" r="7" fill="#065f46" stroke="#34d399" />`;
+    });
+    lvl2.forEach((y) => {
+      svg += `<line x1="456" y1="${y}" x2="494" y2="135" stroke="#34d399" stroke-width="1.4" />`;
+      svg += `<circle cx="456" cy="${y}" r="8" fill="#065f46" stroke="#34d399" />`;
+    });
+    svg += `<circle cx="494" cy="135" r="9" fill="#065f46" stroke="#34d399" /><text x="494" y="138" text-anchor="middle" font-size="9" fill="#ecfdf5">+</text>`;
+  } else {
+    // Ripple chain
+    for (let i = 0; i < 4; i++) {
+      const cx = 408 + i * 32;
+      if (i > 0) svg += `<line x1="${cx - 22}" y1="135" x2="${cx - 10}" y2="135" stroke="#34d399" stroke-width="1.5" />`;
+      svg += `<circle cx="${cx}" cy="135" r="9" fill="#065f46" stroke="#34d399" /><text x="${cx}" y="138" text-anchor="middle" font-size="9" fill="#ecfdf5">+</text>`;
+    }
+  }
+  svg += `<text x="456" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#94a3b8">${c.logic_depth ? `depth = ${c.logic_depth}` : "32-bit partial"}</text>`;
+
+  // Interconnect: Adder -> Pipeline
+  svg += `<line x1="524" y1="135" x2="542" y2="135" stroke="${pipelined ? "#c084fc" : "#64748b"}" stroke-width="2" />`;
+
+  // Block 4: Pipeline Register (x: 542..576)
+  if (pipelined) {
+    svg += `
+      <rect x="542" y="70" width="32" height="130" rx="4" fill="#581c87" fill-opacity="0.45" stroke="#c084fc" stroke-width="${ch.pipe ? 2 : 1.5}" />
+      <polygon points="552,192 564,192 558,182" fill="none" stroke="#e9d5ff" stroke-width="1.2" />
+      <text x="558" y="138" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#f3e8ff" transform="rotate(-90 558 138)">DFF PIPE</text>
+    `;
+  } else {
+    svg += `
+      <rect x="542" y="116" width="32" height="38" rx="4" fill="#1e293b" stroke="#475569" stroke-dasharray="3 2" />
+      <line x1="542" y1="135" x2="574" y2="135" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3 2" />
+    `;
+  }
+
+  // Interconnect: Pipeline -> Accumulator
+  svg += `<line x1="574" y1="135" x2="590" y2="135" stroke="#fbbf24" stroke-width="2" />`;
+
+  // Block 5: 32-bit Accumulator (x: 590..644)
+  svg += `
+    <rect x="590" y="75" width="54" height="120" rx="6" fill="#78350f" fill-opacity="0.25" stroke="#f59e0b" stroke-width="1.3" />
+    <text x="617" y="128" text-anchor="middle" font-size="9" font-weight="600" font-family="Inter, sans-serif" fill="#fef3c7">ACC</text>
+    <text x="617" y="144" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#fcd34d">32-bit</text>
+  `;
+
+  return svg;
 }
 
 // -------------------------------------------------------------
@@ -514,3 +715,10 @@ function renderRtl(run) {
 
 // Initial boot
 loadRuns(true);
+fetch("/api/status").then((r) => r.json()).then((st) => {
+  updateLiveBanner(st);
+  if (st.running) {
+    setStatus("Running...", "bg-blue-500 animate-pulse");
+    startPolling();
+  }
+}).catch(() => {});

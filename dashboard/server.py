@@ -226,7 +226,16 @@ def create_handler(build_dir: Path):
             path = parsed.path.rstrip("/")
 
             if path == "/api/status":
-                return self.send_json(ACTIVE_STATUS)
+                status_payload = dict(ACTIVE_STATUS)
+                if ACTIVE_STATUS.get("running"):
+                    runs = find_runs(build_dir)
+                    if runs:
+                        latest = get_run_details(Path(runs[0]["path"]))
+                        if isinstance(latest, dict):
+                            status_payload["run_id"] = latest.get("run_id") or runs[0]["run_id"]
+                            status_payload["phase"] = latest.get("phase")
+                            status_payload["phase_detail"] = latest.get("phase_detail")
+                return self.send_json(status_payload)
 
             if path == "" or path == "/index.html":
                 self.path = "/index.html"
