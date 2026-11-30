@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import random
 
-from ..baselines.templates import legal_lanes
+from ..baselines.templates import LEGAL_ADDER_TYPES, LEGAL_STORAGE_MODES, LEGAL_TOPOLOGIES, legal_lanes
 from ..tools.reference import validate_cases
 
 CONTRACT = """Optimize an exact signed 8-bit dot product with a signed 32-bit result.
@@ -74,22 +74,30 @@ class AgentMethod:
 
     def proposal(self, state):
         reply = self.ask("designer",
-                         'Return {"lanes":integer, "topology":"ripple"|"tree", "pipelined":boolean, "hypothesis":text}. '
+                         'Return {"lanes":integer, "topology":"ripple"|"tree", "pipelined":boolean, '
+                         '"storage_mode":"mux"|"shift", "adder_type":"behavioral"|"carry_save", "hypothesis":text}. '
                          'Legal lanes: ' + str(legal_lanes(self.length)) +
-                         ', topologies: ["ripple", "tree"], pipelined: [false, true]. '
-                         'Defaults: topology="ripple", pipelined=false.', state)
+                         f', topologies: {list(LEGAL_TOPOLOGIES)}, pipelined: [false, true], '
+                         f'storage_modes: {list(LEGAL_STORAGE_MODES)}, adder_types: {list(LEGAL_ADDER_TYPES)}. '
+                         'Defaults: topology="ripple", pipelined=false, storage_mode="mux", adder_type="behavioral".', state)
         if type(reply.get("lanes")) is not int or reply["lanes"] not in legal_lanes(self.length):
             raise ValueError("Invalid lane proposal")
-        if reply.get("topology") not in ("ripple", "tree", None):
+        if reply.get("topology") not in (*LEGAL_TOPOLOGIES, None):
             raise ValueError("Invalid topology proposal")
         if not isinstance(reply.get("pipelined", False), bool):
             raise ValueError("Invalid pipelined proposal")
+        if reply.get("storage_mode") not in (*LEGAL_STORAGE_MODES, None):
+            raise ValueError("Invalid storage_mode proposal")
+        if reply.get("adder_type") not in (*LEGAL_ADDER_TYPES, None):
+            raise ValueError("Invalid adder_type proposal")
         if not isinstance(reply.get("hypothesis"), str):
             raise ValueError("Missing hypothesis")
         return {
             "lanes": reply["lanes"],
             "topology": reply.get("topology") or "ripple",
             "pipelined": reply.get("pipelined", False),
+            "storage_mode": reply.get("storage_mode") or "mux",
+            "adder_type": reply.get("adder_type") or "behavioral",
             "hypothesis": reply["hypothesis"]
         }
 
@@ -137,6 +145,7 @@ class SweepMethod:
         lanes = self.order[self.index]
         self.index += 1
         return {"lanes": lanes, "topology": "ripple", "pipelined": False,
+                "storage_mode": "mux", "adder_type": "behavioral",
                 "hypothesis": "Compare trusted lane configurations"}
 
     def tests(self, state):

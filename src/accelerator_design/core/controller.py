@@ -7,7 +7,13 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..baselines.templates import legal_lanes, render
+from ..baselines.templates import (
+    LEGAL_ADDER_TYPES,
+    LEGAL_STORAGE_MODES,
+    LEGAL_TOPOLOGIES,
+    legal_lanes,
+    render,
+)
 from ..tools.reference import validate_cases
 from .llm import BudgetExceededError
 from .records import CandidateStore, digest, write_json
@@ -45,8 +51,8 @@ class RunConfig:
             raise ValueError("Invalid time limits")
         if self.max_invalid_actions < 1:
             raise ValueError("Invalid action limit must be positive")
-        if self.goal not in ("min-latency", "min-area", "balanced"):
-            raise ValueError("Goal must be min-latency, min-area, or balanced")
+        if self.goal not in ("min-latency", "min-area", "balanced", "min-delay"):
+            raise ValueError("Goal must be min-latency, min-area, balanced, or min-delay")
         if self.target_latency is not None and (self.target_latency < 1 or self.target_latency > 1000):
             raise ValueError("Invalid target latency")
         if self.target_area is not None and self.target_area < 1:
@@ -186,12 +192,24 @@ class Controller:
                     if type(lanes) is not int or lanes not in legal_lanes(self.config.length):
                         raise ValueError("Invalid proposal")
                     topology = proposal.get("topology", "ripple")
-                    if topology not in ("ripple", "tree"):
+                    if topology not in LEGAL_TOPOLOGIES:
                         raise ValueError("Invalid topology proposal")
                     pipelined = proposal.get("pipelined", False)
                     if not isinstance(pipelined, bool):
                         raise ValueError("Invalid pipelined proposal")
-                    source = render(lanes, topology=topology, pipelined=pipelined)
+                    storage_mode = proposal.get("storage_mode", "mux")
+                    if storage_mode not in LEGAL_STORAGE_MODES:
+                        raise ValueError("Invalid storage_mode proposal")
+                    adder_type = proposal.get("adder_type", "behavioral")
+                    if adder_type not in LEGAL_ADDER_TYPES:
+                        raise ValueError("Invalid adder_type proposal")
+                    source = render(
+                        lanes,
+                        topology=topology,
+                        pipelined=pipelined,
+                        storage_mode=storage_mode,
+                        adder_type=adder_type,
+                    )
                     candidate = self.store.create(source)
                     attempt.update(candidate_hash=candidate, proposal=proposal)
                     testing = self.guarded_call(self.method.tests, dict(context, candidate_hash=candidate,
@@ -213,6 +231,14 @@ class Controller:
                             improved = feasible
                         else:
                             improved = feasible and (result["resources"] < self.best["resources"] or (result["resources"] == self.best["resources"] and result["latency"] < self.best["latency"]))
+                    elif self.config.goal == "min-delay":
+                        delay = result.get("effective_delay") or result["latency"]
+                        best_delay = (self.best.get("effective_delay") or self.best["latency"]) if self.best else float("inf")
+                        improved = feasible and (
+                            self.best is None
+                            or delay < best_delay
+                            or (delay == best_delay and result["resources"] < self.best["resources"])
+                        )
                     elif self.config.goal == "balanced":
                         score = result["latency"] * result["resources"]
                         best_score = self.best["latency"] * self.best["resources"] if self.best else float("inf")

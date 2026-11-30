@@ -1,783 +1,513 @@
-// ChipStudio · Clean Notion/Apple UI Orchestrator
-// Light mode, zero emojis, clean typographic hierarchy
+// ChipStudio · Visual-First AI Hardware Lab
 
-let currentRunId = null;
-let currentRunData = null;
-let pollTimer = null;
 let selectedGoal = "min-latency";
-let selectedLatency = "";
+let currentRunPath = null;
+let currentRunData = null;
+let selectedStepKey = null;
+let pollTimer = null;
 
-// DOM Elements: Navigation
-const statusPill = document.getElementById("status-pill");
-const statusPillText = document.getElementById("status-pill-text");
-const runSelect = document.getElementById("run-select");
-const refreshBtn = document.getElementById("refresh-btn");
-const refreshIcon = document.getElementById("refresh-icon");
-const openGuideBtn = document.getElementById("open-guide-btn");
-const closeGuideBtn = document.getElementById("close-guide-btn");
-const okGuideBtn = document.getElementById("ok-guide-btn");
-const guideModal = document.getElementById("guide-modal");
+const el = (id) => document.getElementById(id);
 
-// DOM Elements: Specification Form
-const promptInput = document.getElementById("prompt-input");
-const engineSelect = document.getElementById("engine-select");
-const buildBtn = document.getElementById("build-btn");
-const buildBtnText = document.getElementById("build-btn-text");
-const presetCards = document.querySelectorAll(".preset-card");
-
-// DOM Elements: Metrics
-const cardSpeed = document.getElementById("card-speed");
-const cardSpeedSub = document.getElementById("card-speed-sub");
-const cardSize = document.getElementById("card-size");
-const cardSizeSub = document.getElementById("card-size-sub");
-const cardAccuracy = document.getElementById("card-accuracy");
-const cardAccuracySub = document.getElementById("card-accuracy-sub");
-const cardCost = document.getElementById("card-cost");
-const cardCostSub = document.getElementById("card-cost-sub");
-const resultStatusBadge = document.getElementById("result-status-badge");
-
-// DOM Elements: Pipeline Stages
-const diagramLanes = document.getElementById("diagram-lanes");
-const diagramAdder = document.getElementById("diagram-adder");
-const chatContainer = document.getElementById("chat-container");
-
-// DOM Elements: Collapsed Technical Details
-const rawTableBody = document.getElementById("raw-table-body");
-const verilogCode = document.getElementById("verilog-code");
-const copyCodeBtn = document.getElementById("copy-code-btn");
-
-// DOM Elements: Closed-Loop Visualizer
-const loopAttemptTabs = document.getElementById("loop-attempt-tabs");
-const nodeStrategy = document.getElementById("node-strategy");
-const nodeStrategyStatus = document.getElementById("node-strategy-status");
-const nodeStrategyText = document.getElementById("node-strategy-text");
-const nodeStrategyGoal = document.getElementById("node-strategy-goal");
-const nodeStrategyAction = document.getElementById("node-strategy-action");
-
-const nodeDesign = document.getElementById("node-design");
-const nodeDesignStatus = document.getElementById("node-design-status");
-const nodeDesignText = document.getElementById("node-design-text");
-const nodeDesignSpec = document.getElementById("node-design-spec");
-const nodeDesignPipe = document.getElementById("node-design-pipe");
-
-const nodeVerify = document.getElementById("node-verify");
-const nodeVerifyStatus = document.getElementById("node-verify-status");
-const nodeVerifyText = document.getElementById("node-verify-text");
-const nodeVerifyTests = document.getElementById("node-verify-tests");
-const nodeVerifyLat = document.getElementById("node-verify-lat");
-
-const nodeSynth = document.getElementById("node-synth");
-const nodeSynthStatus = document.getElementById("node-synth-status");
-const nodeSynthText = document.getElementById("node-synth-text");
-const nodeSynthCells = document.getElementById("node-synth-cells");
-const nodeSynthCap = document.getElementById("node-synth-cap");
-
-const gateDecisionBadge = document.getElementById("gate-decision-badge");
-const pathWinnerCard = document.getElementById("path-winner-card");
-const winnerTag = document.getElementById("winner-tag");
-const winnerReason = document.getElementById("winner-reason");
-const pathRepairCard = document.getElementById("path-repair-card");
-const repairTag = document.getElementById("repair-tag");
-const repairReason = document.getElementById("repair-reason");
-
-let selectedLoopAttempt = "all";
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 // -------------------------------------------------------------
-// Guide Modal
+// Controls: Goal Pills, Tabs, Run, Refresh
 // -------------------------------------------------------------
-if (openGuideBtn) openGuideBtn.addEventListener("click", () => guideModal.classList.remove("hidden"));
-if (closeGuideBtn) closeGuideBtn.addEventListener("click", () => guideModal.classList.add("hidden"));
-if (okGuideBtn) okGuideBtn.addEventListener("click", () => guideModal.classList.add("hidden"));
-
-// -------------------------------------------------------------
-// Preset Card Selection
-// -------------------------------------------------------------
-presetCards.forEach((card) => {
-  card.addEventListener("click", () => {
-    presetCards.forEach((c) => {
-      c.className = "preset-card text-left p-3.5 rounded-lg border border-neutral-200 bg-white hover:border-neutral-300 transition";
+document.querySelectorAll(".goal-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".goal-pill").forEach((b) => {
+      b.classList.remove("active");
+      b.classList.add("text-slate-600");
     });
-
-    card.className = "preset-card text-left p-3.5 rounded-lg border border-[#0071e3] bg-[#0071e3]/[0.03] transition relative";
-    selectedGoal = card.dataset.goal || "min-latency";
-    selectedLatency = card.dataset.latency || "";
-    promptInput.value = card.dataset.prompt || "";
-
-    promptInput.focus();
+    btn.classList.add("active");
+    btn.classList.remove("text-slate-600");
+    selectedGoal = btn.dataset.goal || "min-latency";
+    if (btn.dataset.prompt) el("prompt-input").value = btn.dataset.prompt;
   });
 });
 
-// -------------------------------------------------------------
-// Build Accelerator (With Live Progress Polling)
-// -------------------------------------------------------------
-buildBtn.addEventListener("click", async () => {
-  const method = engineSelect.value;
-  const prompt = promptInput.value.trim();
-  const goal = selectedGoal;
-  const targetLatency = selectedLatency ? parseInt(selectedLatency, 10) : undefined;
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      b.classList.remove("active");
+      b.classList.add("text-slate-400");
+    });
+    btn.classList.add("active");
+    btn.classList.remove("text-slate-400");
+    const target = btn.dataset.tab;
+    ["timeline", "table", "rtl"].forEach((t) => {
+      el(`tab-${t}`).classList.toggle("hidden", t !== target);
+    });
+  });
+});
 
-  buildBtn.disabled = true;
-  let elapsed = 0;
-  buildBtnText.textContent = "Synthesizing (0s)...";
-  statusPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span><span class="font-medium text-amber-700 text-[11px]">AI Agents Designing...</span>`;
-  startLiveLoopAnimation();
-
-  // Start elapsed timer
-  const timerInterval = setInterval(() => {
-    elapsed += 1;
-    buildBtnText.textContent = `Synthesizing (${elapsed}s)...`;
-  }, 1000);
-
+el("build-btn").addEventListener("click", async () => {
+  const btn = el("build-btn");
+  btn.disabled = true;
+  btn.classList.add("opacity-60");
   try {
-    const res = await fetch("/api/start-run", {
+    const res = await fetch("/api/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        mode: "real",
-        method,
-        goal,
-        length: 16,
-        candidates: 3,
-        prompt,
-        target_latency: targetLatency,
+        goal: selectedGoal,
+        method: el("engine-select").value,
+        prompt: el("prompt-input").value.trim(),
       }),
     });
-
-    if (!res.ok) throw new Error("Synthesis initiation failed");
-
-    // Active polling loop for completion
-    let pollCount = 0;
-    const pollInterval = setInterval(async () => {
-      pollCount += 1;
-      try {
-        const sRes = await fetch("/api/status");
-        if (!sRes.ok) return;
-        const statusData = await sRes.json();
-
-        // Also check if any runs showed up
-        await loadRuns();
-
-        if (statusData.status === "completed" || (statusData.running === false && pollCount > 3)) {
-          clearInterval(timerInterval);
-          clearInterval(pollInterval);
-          stopLiveLoopAnimation();
-          buildBtn.disabled = false;
-          buildBtnText.textContent = "Generate Accelerator";
-          statusPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span><span class="font-medium text-emerald-700 text-[11px]">Complete</span>`;
-
-          if (statusData.run_id) {
-            currentRunId = statusData.run_id;
-            runSelect.value = currentRunId;
-            await loadRunDetails(currentRunId);
-          }
-        } else if (statusData.status === "failed") {
-          clearInterval(timerInterval);
-          clearInterval(pollInterval);
-          stopLiveLoopAnimation();
-          buildBtn.disabled = false;
-          buildBtnText.textContent = "Generate Accelerator";
-          statusPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span><span class="font-medium text-rose-700 text-[11px]">Failed</span>`;
-          alert("Synthesis reported an error:\n" + (statusData.error || "Process exited with failure"));
-        } else if (pollCount > 60) {
-          // Timeout after 60 seconds
-          clearInterval(timerInterval);
-          clearInterval(pollInterval);
-          stopLiveLoopAnimation();
-          buildBtn.disabled = false;
-          buildBtnText.textContent = "Generate Accelerator";
-        }
-      } catch (pollErr) {
-        console.error("Polling error:", pollErr);
-      }
-    }, 1000);
-
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    setStatus("Running...", "bg-blue-500 animate-pulse");
+    startPolling();
   } catch (err) {
-    clearInterval(timerInterval);
-    stopLiveLoopAnimation();
-    alert("Error: " + err.message);
-    buildBtn.disabled = false;
-    buildBtnText.textContent = "Generate Accelerator";
-    statusPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-neutral-400"></span><span class="font-medium text-neutral-600 text-[11px]">Ready</span>`;
+    setStatus(err.message || "Error", "bg-red-500");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("opacity-60");
   }
 });
 
+el("refresh-btn").addEventListener("click", () => loadRuns(true));
+
+el("run-select").addEventListener("change", (e) => {
+  currentRunPath = e.target.value;
+  selectedStepKey = null;
+  if (currentRunPath) loadRunDetails(currentRunPath);
+});
+
+el("copy-rtl-btn").addEventListener("click", () => {
+  navigator.clipboard.writeText(el("rtl-code").textContent || "");
+  el("copy-rtl-btn").textContent = "Copied!";
+  setTimeout(() => (el("copy-rtl-btn").textContent = "Copy Verilog"), 1500);
+});
+
+function setStatus(text, dotClass) {
+  el("status-text").textContent = text;
+  el("status-dot").className = `h-2 w-2 rounded-full ${dotClass}`;
+}
+
 // -------------------------------------------------------------
-// History Loader
+// Data Loading & Polling
 // -------------------------------------------------------------
-async function loadRuns() {
+async function loadRuns(autoSelectNewest = false) {
   try {
     const res = await fetch("/api/runs");
-    if (!res.ok) return;
     const data = await res.json();
     const runs = data.runs || [];
-
-    runSelect.innerHTML = "";
-    if (runs.length === 0) {
-      runSelect.innerHTML = '<option value="" disabled selected>No runs recorded</option>';
+    const sel = el("run-select");
+    sel.innerHTML = "";
+    if (!runs.length) {
+      sel.innerHTML = '<option value="">No runs yet</option>';
       return;
     }
-
-    runs.forEach((r, idx) => {
+    runs.forEach((r) => {
       const opt = document.createElement("option");
-      opt.value = r.run_id;
-      const speed = r.baseline_latency && r.best_latency
-        ? `${(r.baseline_latency / r.best_latency).toFixed(1)}x speedup`
-        : "In progress";
-      opt.textContent = `Run #${runs.length - idx} (${speed})`;
-      runSelect.appendChild(opt);
+      opt.value = r.path;
+      const lat = r.best_latency != null ? `${r.best_latency}c` : "…";
+      opt.textContent = `${r.method} · N=${r.length} · ${lat}`;
+      sel.appendChild(opt);
     });
-
-    if (!currentRunId || !runs.some((r) => r.run_id === currentRunId)) {
-      currentRunId = runs[0].run_id;
+    if (autoSelectNewest || !currentRunPath || !runs.some((r) => r.path === currentRunPath)) {
+      currentRunPath = runs[0].path;
     }
-    runSelect.value = currentRunId;
-    await loadRunDetails(currentRunId);
-  } catch (err) {
-    console.error("Failed to load runs:", err);
+    sel.value = currentRunPath;
+    await loadRunDetails(currentRunPath);
+  } catch (e) {
+    console.error(e);
   }
 }
 
-runSelect.addEventListener("change", (e) => {
-  currentRunId = e.target.value;
-  loadRunDetails(currentRunId);
-});
-
-refreshBtn.addEventListener("click", () => {
-  refreshIcon.classList.add("animate-spin");
-  loadRuns().finally(() => setTimeout(() => refreshIcon.classList.remove("animate-spin"), 400));
-});
-
-// -------------------------------------------------------------
-// Load Run Data
-// -------------------------------------------------------------
-async function loadRunDetails(runId) {
-  if (!runId) return;
+async function loadRunDetails(path) {
   try {
-    const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
-    if (!res.ok) return;
+    const res = await fetch(`/api/run?path=${encodeURIComponent(path)}`);
     const run = await res.json();
+    if (!run || run.error) return;
     currentRunData = run;
-
-    renderOverview(run);
-
-    if (run.status === "running") {
-      statusPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span><span class="font-medium text-amber-700 text-[11px]">Synthesizing...</span>`;
-      if (!pollTimer) pollTimer = setTimeout(() => loadRunDetails(runId), 2000);
-    } else {
-      statusPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span><span class="font-medium text-emerald-700 text-[11px]">Ready</span>`;
-      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-    }
-  } catch (err) {
-    console.error("Failed to load details:", err);
+    renderAll(run);
+  } catch (e) {
+    console.error(e);
   }
 }
 
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const sRes = await fetch("/api/status");
+      const st = await sRes.json();
+      await loadRuns(false);
+      if (!st.running) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        setStatus(st.status === "failed" ? "Failed" : "Ready", st.status === "failed" ? "bg-red-500" : "bg-emerald-500");
+        await loadRuns(true);
+      }
+    } catch (_) {}
+  }, 1500);
+}
+
 // -------------------------------------------------------------
-// Render Overview (Notion/Apple Style)
+// Render All Sections
 // -------------------------------------------------------------
-function renderOverview(run) {
-  const selected = run.selected || {};
+function renderAll(run) {
+  renderKpis(run);
+  renderChipSection(run);
+  renderTradeoffChart(run);
+  renderTimeline(run);
+  renderTable(run);
+  renderRtl(run);
+}
+
+function renderKpis(run) {
   const baseline = run.baseline || {};
-  const attempts = run.attempts || [];
+  const selected = run.selected || {};
   const usage = run.usage || {};
   const config = run.config || {};
+  const cap = run.resource_cap || 8880;
 
   const baseLat = baseline.latency || 16;
   const bestLat = selected.latency;
-  const cells = selected.resources;
-  const cap = run.resource_cap || 8880;
-
-  // 1. Latency Metric
   if (bestLat != null) {
-    const mult = (baseLat / bestLat).toFixed(1);
-    cardSpeed.textContent = `${mult}x Faster`;
-    cardSpeedSub.textContent = `${bestLat} cycles (baseline ${baseLat})`;
+    el("kpi-speed").textContent = `${(baseLat / bestLat).toFixed(1)}×`;
+    el("kpi-speed-sub").textContent = `${bestLat} cycles (was ${baseLat})`;
   } else {
-    cardSpeed.textContent = "Measuring...";
-    cardSpeedSub.textContent = `Baseline: ${baseLat} cycles`;
+    el("kpi-speed").textContent = "—";
+    el("kpi-speed-sub").textContent = `Baseline ${baseLat}c`;
   }
 
-  // 2. Gate Cells Metric
-  if (cells != null) {
-    const pct = Math.round((cells / cap) * 100);
-    cardSize.textContent = Number(cells).toLocaleString();
-    cardSizeSub.textContent = `Within ${Number(cap).toLocaleString()} cap (${pct}%)`;
+  if (selected.logic_depth != null) {
+    el("kpi-depth").textContent = `${selected.logic_depth}`;
+    el("kpi-depth-sub").textContent = selected.effective_delay != null ? `Delay: ${selected.effective_delay.toLocaleString()}` : "Logic depth";
   } else {
-    cardSize.textContent = "Measuring...";
-    cardSizeSub.textContent = "Yosys cell count pending";
+    el("kpi-depth").textContent = "—";
+    el("kpi-depth-sub").textContent = "Logic depth (ltp)";
   }
 
-  // 3. Verification Metric
-  if (selected.status === "pass") {
-    cardAccuracy.textContent = "Verified";
-    cardAccuracy.className = "text-xl font-bold tracking-tight text-emerald-600";
-    cardAccuracySub.textContent = "108 test vectors passed";
-    resultStatusBadge.textContent = "Verified Feasible";
-    resultStatusBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+  if (selected.resources != null) {
+    const pct = Math.min(100, Math.round((selected.resources / cap) * 100));
+    el("kpi-size").textContent = Number(selected.resources).toLocaleString();
+    el("kpi-size-pct").textContent = `${pct}% of ${Number(cap).toLocaleString()}`;
+    el("kpi-size-bar").style.width = `${pct}%`;
+    el("kpi-size-bar").className = `h-full rounded-full transition-all ${pct > 100 ? "bg-amber-500" : "bg-blue-600"}`;
   } else {
-    cardAccuracy.textContent = "In Progress";
-    cardAccuracy.className = "text-xl font-bold tracking-tight text-neutral-500";
-    cardAccuracySub.textContent = "Evaluating simulation cases";
-    resultStatusBadge.textContent = "Evaluating";
-    resultStatusBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200";
+    el("kpi-size").textContent = "—";
+    el("kpi-size-pct").textContent = "";
+    el("kpi-size-bar").style.width = "0%";
   }
 
-  // 4. Inference Cost Metric
-  const cost = usage.estimated_cost_usd || 0;
+  const passed = selected.status === "pass";
+  el("kpi-status").textContent = passed ? "✓ Pass" : (run.status || "Pending");
+  el("kpi-status").className = `text-2xl font-bold mt-0.5 ${passed ? "text-emerald-600" : "text-amber-600"}`;
+
   if (config.method === "sweep" || config.method === "scripted") {
-    cardCost.textContent = "$0.0000";
-    cardCostSub.textContent = "Deterministic execution";
+    el("kpi-cost").textContent = "$0.00 · Deterministic";
   } else {
-    cardCost.textContent = `$${cost.toFixed(4)}`;
-    cardCostSub.textContent = `${Number(usage.accounted_tokens || 0).toLocaleString()} tokens billed`;
+    const cost = Number(usage.estimated_cost_usd || 0).toFixed(4);
+    const toks = Number(usage.accounted_tokens || 0).toLocaleString();
+    el("kpi-cost").textContent = `$${cost} · ${toks} tok`;
   }
 
-  // 5. Architecture Stages
-  const winnerAttempt = attempts.find((a) => a.selected) || attempts[attempts.length - 1];
-  if (winnerAttempt && winnerAttempt.proposal) {
-    const lanes = winnerAttempt.proposal.lanes || 1;
-    const topo = winnerAttempt.proposal.topology || "ripple";
-    const pipe = winnerAttempt.proposal.pipelined ? " (Pipelined)" : "";
-
-    diagramLanes.textContent = `${lanes} Parallel Lanes`;
-    diagramAdder.textContent = (topo === "tree" ? "Tree Adder" : "Ripple Adder") + pipe;
-  } else {
-    diagramLanes.textContent = "1 Lane (Sequential)";
-    diagramAdder.textContent = "Ripple Adder";
-  }
-
-  // 6. Closed-Loop Optimization Visualizer
-  renderLoopVisualizer(run);
-
-  // 7. Collaboration Feed
-  renderDialogueFeed(attempts);
-
-  // 8. Expandable Technical RTL
-  renderTechnicalDetails(attempts, baseline, selected);
+  el("run-meta").textContent = `${config.method || "run"} · N=${config.length || 16} · ${config.goal || "min-latency"}`;
 }
 
 // -------------------------------------------------------------
-// Clean Dialogue Feed
+// Chip Blueprint & Stepper
 // -------------------------------------------------------------
-function renderDialogueFeed(attempts) {
-  chatContainer.innerHTML = "";
+function getSteps(run) {
+  const base = run.baseline || {};
+  const steps = [{
+    key: "baseline",
+    short: "Base",
+    lanes: 1,
+    topology: "ripple",
+    pipelined: false,
+    storage_mode: "mux",
+    adder_type: "behavioral",
+    latency: base.latency ?? 16,
+    logic_depth: base.logic_depth ?? null,
+    resources: base.resources ?? null,
+    selected: false,
+    feasible: true,
+    isBase: true,
+  }];
+  (run.attempts || []).forEach((att, i) => {
+    const p = att.proposal || {};
+    const r = att.result || {};
+    steps.push({
+      key: String(i),
+      short: `#${att.number}`,
+      lanes: p.lanes || 1,
+      topology: p.topology || "ripple",
+      pipelined: Boolean(p.pipelined),
+      storage_mode: p.storage_mode || "mux",
+      adder_type: p.adder_type || "behavioral",
+      latency: r.latency ?? null,
+      logic_depth: r.logic_depth ?? null,
+      resources: r.resources ?? null,
+      selected: Boolean(att.selected),
+      feasible: att.feasible,
+      isBase: false,
+    });
+  });
+  return steps;
+}
 
-  if (!attempts || attempts.length === 0) {
-    chatContainer.innerHTML = `
-      <div class="py-8 text-center text-neutral-400 text-xs">
-        No agent actions recorded for this session.
-      </div>
-    `;
+function renderChipSection(run) {
+  const steps = getSteps(run);
+  if (selectedStepKey === null || !steps.some((s) => s.key === selectedStepKey)) {
+    const win = steps.find((s) => s.selected) || steps[steps.length - 1];
+    selectedStepKey = win ? win.key : "baseline";
+  }
+
+  const pills = el("step-pills");
+  pills.innerHTML = "";
+  steps.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const active = s.key === selectedStepKey;
+    btn.className = `step-pill px-2.5 py-1 rounded-md border text-[11px] font-medium transition flex items-center gap-1 ${active ? "active" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`;
+    const dotColor = s.isBase ? "bg-slate-400" : s.selected ? "bg-emerald-500" : s.feasible === false ? "bg-amber-500" : "bg-blue-500";
+    btn.innerHTML = `<span class="h-1.5 w-1.5 rounded-full ${dotColor}"></span><span>${s.short}</span>`;
+    btn.onclick = () => {
+      selectedStepKey = s.key;
+      renderChipSection(currentRunData);
+    };
+    pills.appendChild(btn);
+  });
+
+  const idx = steps.findIndex((s) => s.key === selectedStepKey);
+  const curr = steps[idx] || steps[0];
+  const prev = idx > 0 ? steps[idx - 1] : null;
+
+  const badge = el("arch-badge");
+  if (curr.isBase) {
+    badge.textContent = "Baseline";
+    badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200";
+  } else if (curr.selected) {
+    badge.textContent = `Attempt ${curr.short} · Winner`;
+    badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+  } else if (curr.feasible === false) {
+    badge.textContent = `Attempt ${curr.short} · Over Cap`;
+    badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200";
+  } else {
+    badge.textContent = `Attempt ${curr.short} · Feasible`;
+    badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200";
+  }
+
+  const changed = {
+    storage: prev ? curr.storage_mode !== prev.storage_mode : false,
+    lanes: prev ? curr.lanes !== prev.lanes : false,
+    topo: prev ? curr.topology !== prev.topology : false,
+    adder: prev ? curr.adder_type !== prev.adder_type : false,
+    pipe: prev ? curr.pipelined !== prev.pipelined : false,
+  };
+
+  // 5 Knob Badges
+  const knob = (name, val, isChanged) => `
+    <div class="p-2 rounded-lg border ${isChanged ? "border-blue-400 bg-blue-50/50" : "border-slate-200 bg-slate-50/60"}">
+      <div class="text-[10px] text-slate-400 uppercase font-medium">${name}</div>
+      <div class="text-xs font-mono font-semibold text-slate-900 mt-0.5">${val}</div>
+    </div>
+  `;
+  el("knob-strip").innerHTML = [
+    knob("Lanes", `${curr.lanes}×`, changed.lanes),
+    knob("Topology", curr.topology, changed.topo),
+    knob("Pipeline", curr.pipelined ? "ON" : "OFF", changed.pipe),
+    knob("Storage", curr.storage_mode, changed.storage),
+    knob("Adder", curr.adder_type === "carry_save" ? "CSA" : "std", changed.adder),
+  ].join("");
+
+  el("chip-svg").innerHTML = buildChipSvg(curr, changed);
+}
+
+function buildChipSvg(c, ch) {
+  const box = (x, y, w, h, title, sub, active, highlight) => `
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10"
+      fill="${highlight ? "#eff6ff" : active ? "#ffffff" : "#f8fafc"}"
+      stroke="${highlight ? "#2563eb" : active ? "#94a3b8" : "#cbd5e1"}"
+      stroke-width="${highlight ? 2 : 1.5}" />
+    <text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle" font-size="12" font-weight="600" font-family="Inter, sans-serif" fill="#0f172a">${title}</text>
+    <text x="${x + w / 2}" y="${y + h / 2 + 14}" text-anchor="middle" font-size="10" font-family="JetBrains Mono, monospace" fill="#64748b">${sub}</text>
+  `;
+  const arrow = (x1, x2) => `
+    <line x1="${x1}" y1="100" x2="${x2 - 5}" y2="100" stroke="#94a3b8" stroke-width="2" />
+    <polygon points="${x2},100 ${x2 - 7},96 ${x2 - 7},104" fill="#94a3b8" />
+  `;
+
+  const storageSub = c.storage_mode === "shift" ? `shift >> ${8 * c.lanes}` : `mux [index+${c.lanes}]`;
+  const laneSub = `${c.lanes} × (8b × 8b)`;
+  const adderTitle = c.adder_type === "carry_save" ? "Carry-Save" : (c.topology === "tree" ? "Adder Tree" : "Ripple Add");
+  const adderSub = c.lanes === 1 ? "pass-through" : (c.adder_type === "carry_save" ? "3:2 CSA + CPA" : c.topology);
+  const pipeSub = c.pipelined ? "partial_q reg" : "bypassed";
+
+  return [
+    box(16, 45, 125, 110, "Input Buffer", storageSub, true, ch.storage),
+    arrow(141, 173),
+    box(173, 35, 140, 130, "Parallel MACs", laneSub, true, ch.lanes),
+    arrow(313, 345),
+    box(345, 35, 140, 130, adderTitle, adderSub, true, ch.topo || ch.adder),
+    arrow(485, 517),
+    box(517, 55, 105, 90, "Pipeline", pipeSub, c.pipelined, ch.pipe),
+    arrow(622, 654),
+    box(654, 45, 90, 110, "Result", "32-bit sum", true, false),
+  ].join("");
+}
+
+// -------------------------------------------------------------
+// Visual Trade-off Chart (Cycles vs. Gates)
+// -------------------------------------------------------------
+function renderTradeoffChart(run) {
+  const svg = el("tradeoff-svg");
+  const cap = run.resource_cap || 8880;
+  const pts = [];
+
+  if (run.baseline && run.baseline.latency && run.baseline.resources) {
+    pts.push({ label: "Base", x: run.baseline.resources, y: run.baseline.latency, kind: "base" });
+  }
+  (run.attempts || []).forEach((a) => {
+    const r = a.result || {};
+    if (r.latency != null && r.resources != null) {
+      pts.push({
+        label: `#${a.number}`,
+        x: r.resources,
+        y: r.latency,
+        kind: a.selected ? "win" : a.feasible ? "ok" : "over",
+      });
+    }
+  });
+
+  if (!pts.length) {
+    svg.innerHTML = `<text x="210" y="75" text-anchor="middle" font-size="11" fill="#94a3b8">Waiting for measurements...</text>`;
     return;
   }
 
-  attempts.forEach((att) => {
-    // Divider
-    const div = document.createElement("div");
-    div.className = "text-[10px] font-mono font-medium text-neutral-400 uppercase pt-3 pb-1 tracking-wider";
-    div.textContent = `Attempt ${att.number}`;
-    chatContainer.appendChild(div);
+  const maxX = Math.max(cap * 1.1, ...pts.map((p) => p.x)) * 1.05;
+  const maxY = Math.max(...pts.map((p) => p.y)) * 1.15;
+  const padL = 36, padR = 14, padT = 14, padB = 24;
+  const W = 420 - padL - padR;
+  const H = 150 - padT - padB;
+  const sx = (v) => padL + (v / maxX) * W;
+  const sy = (v) => padT + H - (v / maxY) * H;
 
-    // Orchestrator
-    if (att.action) {
-      addDialogueRow(
-        "Orchestrator",
-        "Lead Architect",
-        `Action: ${att.action.action.toUpperCase()}`,
-        att.action.reason
-      );
+  const capX = sx(cap);
+  let out = `
+    <line x1="${padL}" y1="${padT + H}" x2="${420 - padR}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
+    <line x1="${capX}" y1="${padT}" x2="${capX}" y2="${padT + H}" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 3" />
+    <text x="${capX - 4}" y="${padT + 10}" text-anchor="end" font-size="9" font-family="JetBrains Mono, monospace" fill="#ef4444">Cap ${cap.toLocaleString()}</text>
+    <text x="${padL + W / 2}" y="145" text-anchor="middle" font-size="9" fill="#64748b">Chip Size (Gates) →</text>
+    <text x="10" y="${padT + H / 2}" text-anchor="middle" font-size="9" fill="#64748b" transform="rotate(-90 10 ${padT + H / 2})">Cycles</text>
+  `;
+
+  pts.forEach((p) => {
+    const cx = sx(p.x), cy = sy(p.y);
+    const color = p.kind === "win" ? "#10b981" : p.kind === "over" ? "#f59e0b" : p.kind === "base" ? "#94a3b8" : "#3b82f6";
+    if (p.kind === "win") {
+      out += `<circle cx="${cx}" cy="${cy}" r="8" fill="#10b981" fill-opacity="0.2" />`;
     }
-
-    // Designer
-    if (att.proposal) {
-      const lanes = att.proposal.lanes || 1;
-      const topo = att.proposal.topology === "tree" ? "tree adder" : "ripple ladder";
-      const pipe = att.proposal.pipelined ? "with 1-stage pipelining" : "unpipelined";
-      addDialogueRow(
-        "Designer",
-        "Hardware RTL",
-        `Proposed ${lanes} parallel lanes with ${topo} (${pipe}).`,
-        att.proposal.hypothesis
-      );
-    }
-
-    // Tester
-    if (att.tester) {
-      addDialogueRow(
-        "Tester",
-        "Verification",
-        "Generated directed corner cases and handshake verification.",
-        att.tester.diagnosis
-      );
-    }
-
-    // Benchmarker
-    if (att.result) {
-      const lat = att.result.latency != null ? `${att.result.latency} cycles` : "—";
-      const gates = att.result.resources != null ? `${Number(att.result.resources).toLocaleString()} gates` : "—";
-      const statusNote = att.selected
-        ? "Selected as new incumbent design."
-        : att.feasible
-        ? "Feasible candidate; retaining previous incumbent."
-        : "Violated resource cap ceiling.";
-
-      addDialogueRow(
-        "Benchmarker",
-        "Synthesis",
-        `Latency: ${lat} | Area: ${gates}`,
-        statusNote
-      );
-    }
+    out += `<circle cx="${cx}" cy="${cy}" r="${p.kind === "win" ? 5 : 4}" fill="${color}" stroke="#ffffff" stroke-width="1.5" />`;
+    out += `<text x="${cx}" y="${cy - 7}" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" fill="#334155">${p.label}</text>`;
   });
 
-  chatContainer.scrollTop = chatContainer.scrollHeight;
-}
-
-function addDialogueRow(role, roleType, title, body) {
-  const el = document.createElement("div");
-  el.className = "p-3 rounded-lg border border-neutral-100 bg-[#fbfbfa] text-xs space-y-1";
-
-  el.innerHTML = `
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-1.5">
-        <span class="font-semibold text-neutral-900">${role}</span>
-        <span class="text-[10px] text-neutral-400">(${roleType})</span>
-      </div>
-    </div>
-    <div class="text-neutral-800 font-medium">${title}</div>
-    ${body ? `<div class="text-[11px] text-neutral-500 leading-relaxed">${escapeHtml(body)}</div>` : ""}
-  `;
-  chatContainer.appendChild(el);
+  svg.innerHTML = out;
 }
 
 // -------------------------------------------------------------
-// Technical Verification Details
+// Bottom Tabs: Timeline, Table, RTL
 // -------------------------------------------------------------
-function renderTechnicalDetails(attempts, baseline, selected) {
-  rawTableBody.innerHTML = "";
-
-  // Baseline row
-  const baseTr = document.createElement("tr");
-  baseTr.className = "text-neutral-600 bg-neutral-50/50";
-  baseTr.innerHTML = `
-    <td class="p-2.5 font-sans font-medium text-neutral-400">Baseline</td>
-    <td class="p-2.5">1</td>
-    <td class="p-2.5">ripple</td>
-    <td class="p-2.5">false</td>
-    <td class="p-2.5">${baseline.latency || 16}</td>
-    <td class="p-2.5">${Number(baseline.resources || 2220).toLocaleString()}</td>
-    <td class="p-2.5 text-right"><span class="text-neutral-400">Reference</span></td>
-  `;
-  rawTableBody.appendChild(baseTr);
-
-  attempts.forEach((att) => {
-    const tr = document.createElement("tr");
-    const p = att.proposal || {};
-    const r = att.result || {};
-    const verdict = att.selected
-      ? '<span class="text-emerald-700 font-semibold">Selected</span>'
-      : att.feasible
-      ? '<span class="text-neutral-500">Feasible</span>'
-      : '<span class="text-amber-700">Over-Cap</span>';
-
-    tr.innerHTML = `
-      <td class="p-2.5">#${att.number}</td>
-      <td class="p-2.5 font-bold text-neutral-900">${p.lanes || "—"}</td>
-      <td class="p-2.5">${p.topology || "ripple"}</td>
-      <td class="p-2.5">${p.pipelined ? "true" : "false"}</td>
-      <td class="p-2.5 text-neutral-900 font-medium">${r.latency != null ? r.latency : "—"}</td>
-      <td class="p-2.5">${r.resources != null ? Number(r.resources).toLocaleString() : "—"}</td>
-      <td class="p-2.5 text-right">${verdict}</td>
-    `;
-    rawTableBody.appendChild(tr);
-  });
-
-  // Verilog Code
-  const lanes = (selected.proposal && selected.proposal.lanes) || 8;
-  verilogCode.textContent = `\`timescale 1ns/1ps
-// Synthesized Hardware Accelerator · Dot-Product (N=16)
-module dot_product #(parameter integer N = 16) (
-    input  wire                 clk, reset, start,
-    input  wire [8*N-1:0]        a, b,
-    output reg                  busy, done,
-    output reg signed [31:0]    result
-);
-    localparam integer LANES = ${lanes};
-    reg [8*N-1:0] a_saved, b_saved;
-    integer index;
-    reg signed [31:0] accumulator;
-
-    // Synthesized MAC lane reduction architecture...
-endmodule`;
-}
-
-copyCodeBtn.addEventListener("click", () => {
-  navigator.clipboard.writeText(verilogCode.textContent);
-  copyCodeBtn.textContent = "Copied";
-  setTimeout(() => (copyCodeBtn.textContent = "Copy RTL"), 1500);
-});
-
-function escapeHtml(text) {
-  if (text == null) return "";
-  const d = document.createElement("div");
-  d.textContent = String(text);
-  return d.innerHTML;
-}
-
-// -------------------------------------------------------------
-// Closed-Loop Optimization Visualizer · Circuit Trace
-// -------------------------------------------------------------
-function renderLoopVisualizer(run) {
-  if (!run) return;
+function renderTimeline(run) {
+  const box = el("tab-timeline");
   const attempts = run.attempts || [];
-  const selected = run.selected || {};
-  const config = run.config || {};
-  const baseline = run.baseline || {};
-  const cap = run.resource_cap || 8880;
-
-  // Render Attempt Tabs
-  if (loopAttemptTabs) {
-    loopAttemptTabs.innerHTML = "";
-
-    const allBtn = document.createElement("button");
-    allBtn.type = "button";
-    allBtn.className = `loop-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition ${selectedLoopAttempt === "all" ? "active" : ""}`;
-    allBtn.textContent = "All Iterations";
-    allBtn.dataset.attempt = "all";
-    allBtn.addEventListener("click", () => {
-      selectedLoopAttempt = "all";
-      renderLoopVisualizer(currentRunData);
-    });
-    loopAttemptTabs.appendChild(allBtn);
-
-    attempts.forEach((att, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const isWinner = att.selected;
-      const isFeasible = att.feasible;
-      const label = isWinner ? `Attempt #${att.number} (Winner)` : isFeasible ? `Attempt #${att.number}` : `Attempt #${att.number} (Repaired)`;
-      btn.className = `loop-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition ${selectedLoopAttempt === String(idx) ? "active" : ""}`;
-      btn.textContent = label;
-      btn.dataset.attempt = String(idx);
-      btn.addEventListener("click", () => {
-        selectedLoopAttempt = String(idx);
-        renderLoopVisualizer(currentRunData);
-      });
-      loopAttemptTabs.appendChild(btn);
-    });
+  if (!attempts.length) {
+    box.innerHTML = `<div class="text-xs text-slate-400 text-center py-6">No agent attempts recorded yet.</div>`;
+    return;
   }
 
-  // Common Metrics
-  const baseLat = baseline.latency || 16;
-  const winnerAttempt = attempts.find((a) => a.selected) || attempts[attempts.length - 1];
-  const repairsCount = attempts.filter((a) => a.feasible === false).length;
-
-  const sGoal = document.getElementById("svg-c1-goal");
-  const sStat = document.getElementById("svg-c1-stat");
-  const sLanes = document.getElementById("svg-c2-lanes");
-  const sTests = document.getElementById("svg-c3-tests");
-  const sLat = document.getElementById("svg-c3-lat");
-  const sCells = document.getElementById("svg-c4-cells");
-  const sCap = document.getElementById("svg-c4-cap");
-  const sWin = document.getElementById("svg-c5-winner");
-  const pRepair = document.getElementById("circuit-packet-repair");
-
-  if (selectedLoopAttempt === "all") {
-    if (sGoal) sGoal.textContent = `Goal: ${config.goal || "min-latency"}`;
-    if (sStat) sStat.textContent = "CONVERGED";
-    if (sLanes && winnerAttempt && winnerAttempt.proposal) {
-      const p = winnerAttempt.proposal;
-      sLanes.textContent = `${p.lanes || 1} lanes · ${p.topology || "tree"}`;
-    }
-    if (sTests) sTests.textContent = "108 / 108 pass";
-    if (sLat) sLat.textContent = `LATENCY: ${selected.latency || 2}c`;
-    if (sCells) sCells.textContent = `${Number(selected.resources || 6480).toLocaleString()} cells`;
-    if (sCap) sCap.textContent = `CAP: ${Number(cap).toLocaleString()}`;
-    if (sWin) {
-      const sp = selected.latency ? (baseLat / selected.latency).toFixed(1) : "1.0";
-      sWin.textContent = `${sp}x Speedup (${selected.latency || 2}c)`;
-    }
-    if (pRepair) {
-      if (repairsCount > 0) pRepair.classList.remove("hidden");
-      else pRepair.classList.add("hidden");
-    }
-
-    // Decision Gate
-    if (gateDecisionBadge) {
-      gateDecisionBadge.textContent = "Convergence Achieved";
-      gateDecisionBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
-    }
-
-    if (pathWinnerCard) pathWinnerCard.className = "p-3.5 rounded-lg border border-emerald-300 bg-emerald-50/20 transition space-y-1.5 shadow-sm";
-    if (winnerTag) {
-      winnerTag.textContent = "Champion Accelerator";
-      winnerTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200";
-    }
-    if (winnerReason) {
-      const speedup = selected.latency ? (baseLat / selected.latency).toFixed(1) : "1.0";
-      winnerReason.textContent = `Best accelerator achieves ${speedup}x speedup (${selected.latency || 16} cycles) consuming ${Number(selected.resources || 0).toLocaleString()} cells.`;
-    }
-
-    if (repairsCount > 0) {
-      if (pathRepairCard) pathRepairCard.className = "p-3.5 rounded-lg border border-amber-200 bg-amber-50/20 transition space-y-1.5";
-      if (repairTag) {
-        repairTag.textContent = `${repairsCount} Repair Cycle${repairsCount > 1 ? "s" : ""}`;
-        repairTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200";
-      }
-      if (repairReason) {
-        repairReason.textContent = `The automated repair loop was invoked ${repairsCount} time(s) to prune over-budget designs and steer exploration toward feasibility.`;
-      }
-    } else {
-      if (pathRepairCard) pathRepairCard.className = "p-3.5 rounded-lg border border-neutral-200 bg-white opacity-70 transition space-y-1.5";
-      if (repairTag) {
-        repairTag.textContent = "0 Failures";
-        repairTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200";
-      }
-      if (repairReason) {
-        repairReason.textContent = "All generated candidates satisfied feasibility bounds without requiring corrective repair loops.";
-      }
-    }
-
-  } else {
-    // Specific Attempt Selected
-    const idx = parseInt(selectedLoopAttempt, 10);
-    const att = attempts[idx];
-    if (!att) return;
-
+  box.innerHTML = attempts.map((att) => {
     const p = att.proposal || {};
     const r = att.result || {};
-    const isWinner = att.selected;
-    const isFeasible = att.feasible;
+    const badge = att.selected
+      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Winner</span>`
+      : att.feasible
+      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">Feasible</span>`
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">Over Cap</span>`;
 
-    if (sGoal) sGoal.textContent = `Goal: ${config.goal || "min-latency"}`;
-    if (sStat) sStat.textContent = (att.action?.action || "explore").toUpperCase();
-    if (sLanes) sLanes.textContent = `${p.lanes || 1} lanes · ${p.topology || "ripple"}`;
-    if (sTests) sTests.textContent = r.status === "pass" ? "108 / 108 pass" : "Verification Failed";
-    if (sLat) sLat.textContent = r.latency != null ? `LATENCY: ${r.latency}c` : "—";
-    if (sCells) sCells.textContent = r.resources != null ? `${Number(r.resources).toLocaleString()} cells` : "—";
-    if (sCap) sCap.textContent = `CAP: ${Number(cap).toLocaleString()}`;
-    if (sWin) {
-      sWin.textContent = isWinner ? `Attempt #${att.number} Winner` : `Retained Prior Winner`;
-    }
-    if (pRepair) {
-      if (isFeasible === false) pRepair.classList.remove("hidden");
-      else pRepair.classList.add("hidden");
-    }
+    const summary = p.hypothesis ? escapeHtml(p.hypothesis) : `Tried ${p.lanes || 1} lanes (${p.topology || "ripple"})`;
+    const interp = att.benchmarker && att.benchmarker.interpretation ? escapeHtml(att.benchmarker.interpretation) : "";
 
-    // Gate Decision & Branching
-    if (isWinner) {
-      if (gateDecisionBadge) {
-        gateDecisionBadge.textContent = `Attempt #${att.number}: Selected as Incumbent`;
-        gateDecisionBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
-      }
-
-      if (pathWinnerCard) pathWinnerCard.className = "p-3.5 rounded-lg border border-emerald-300 bg-emerald-50/20 transition space-y-1.5 shadow-sm";
-      if (winnerTag) {
-        winnerTag.textContent = "Selected Winner";
-        winnerTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200";
-      }
-      if (winnerReason) {
-        winnerReason.textContent = `Surpassed prior designs: ${r.latency} cycles, ${Number(r.resources).toLocaleString()} gates. Promoted to incumbent.`;
-      }
-
-      if (pathRepairCard) pathRepairCard.className = "p-3.5 rounded-lg border border-neutral-200 bg-white opacity-40 transition space-y-1.5";
-      if (repairTag) {
-        repairTag.textContent = "Bypassed";
-        repairTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200";
-      }
-      if (repairReason) {
-        repairReason.textContent = "No repair required. This candidate satisfied all architectural constraints.";
-      }
-
-    } else if (isFeasible) {
-      if (gateDecisionBadge) {
-        gateDecisionBadge.textContent = `Attempt #${att.number}: Feasible (Incumbent Retained)`;
-        gateDecisionBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200";
-      }
-
-      if (pathWinnerCard) pathWinnerCard.className = "p-3.5 rounded-lg border border-neutral-200 bg-white opacity-70 transition space-y-1.5";
-      if (winnerTag) {
-        winnerTag.textContent = "Feasible";
-        winnerTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200";
-      }
-      if (winnerReason) {
-        winnerReason.textContent = `Met verification and area bounds, but previous candidate had superior performance under '${config.goal || "min-latency"}'.`;
-      }
-
-      if (pathRepairCard) pathRepairCard.className = "p-3.5 rounded-lg border border-neutral-200 bg-white opacity-40 transition space-y-1.5";
-      if (repairTag) {
-        repairTag.textContent = "Bypassed";
-        repairTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200";
-      }
-      if (repairReason) {
-        repairReason.textContent = "No failure detected; candidate was valid but not optimal.";
-      }
-
-    } else {
-      // Over cap or failed verification -> Automated Repair Loop Triggered!
-      if (gateDecisionBadge) {
-        gateDecisionBadge.textContent = `Attempt #${att.number}: Gate Limit Exceeded · Automated Repair Loop`;
-        gateDecisionBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200";
-      }
-
-      if (pathWinnerCard) pathWinnerCard.className = "p-3.5 rounded-lg border border-neutral-200 bg-white opacity-40 transition space-y-1.5";
-      if (winnerTag) {
-        winnerTag.textContent = "Rejected";
-        winnerTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200";
-      }
-      if (winnerReason) {
-        winnerReason.textContent = "Candidate was not eligible for incumbent selection due to constraint violations.";
-      }
-
-      if (pathRepairCard) pathRepairCard.className = "p-3.5 rounded-lg border border-amber-300 bg-amber-50/30 transition space-y-1.5 shadow-sm";
-      if (repairTag) {
-        repairTag.textContent = "Active Repair Loop";
-        repairTag.className = "text-[10px] font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200";
-      }
-      if (repairReason) {
-        repairReason.textContent = `Silicon budget exceeded: ${Number(r.resources).toLocaleString()} gates measured vs ${Number(cap).toLocaleString()} cap (+${Number(r.resources - cap).toLocaleString()} cells). Diagnostic feedback vector was dispatched to the Orchestrator/Designer to prune parallelism in the subsequent iteration.`;
-      }
-    }
-  }
+    return `
+      <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs font-semibold text-slate-900">#${att.number}</span>
+            <span class="text-xs font-medium text-slate-800">${p.lanes || 1}L · ${p.topology || "ripple"} · ${p.storage_mode || "mux"} · ${p.adder_type || "behavioral"}${p.pipelined ? " · pipe" : ""}</span>
+            ${badge}
+          </div>
+          <p class="text-[11px] text-slate-600">${summary}</p>
+          ${interp ? `<p class="text-[11px] text-slate-400">${interp}</p>` : ""}
+        </div>
+        <div class="flex items-center gap-4 text-xs font-mono shrink-0 text-slate-700">
+          <span>${r.latency != null ? `${r.latency}c` : "—"}</span>
+          <span>${r.logic_depth != null ? `d=${r.logic_depth}` : ""}</span>
+          <span>${r.resources != null ? `${Number(r.resources).toLocaleString()}g` : "—"}</span>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
-// Live Animation during synthesis across Circuit Trace chips
-let liveAnimTimer = null;
-let liveStepIndex = 0;
-function startLiveLoopAnimation() {
-  const cNodes = [
-    document.querySelector("#circuit-node-1 .circuit-chip"),
-    document.querySelector("#circuit-node-2 .circuit-chip"),
-    document.querySelector("#circuit-node-3 .circuit-chip"),
-    document.querySelector("#circuit-node-4 .circuit-chip"),
-  ];
-
-  liveStepIndex = 0;
-  if (liveAnimTimer) clearInterval(liveAnimTimer);
-
-  liveAnimTimer = setInterval(() => {
-    const idx = liveStepIndex % 4;
-
-    cNodes.forEach((n, i) => {
-      if (n) {
-        if (i === idx) n.classList.add("active-chip");
-        else n.classList.remove("active-chip");
-      }
-    });
-
-    liveStepIndex++;
-  }, 1100);
+function renderTable(run) {
+  const tbody = el("attempts-tbody");
+  const base = run.baseline || {};
+  const rows = [];
+  rows.push(`
+    <tr class="text-slate-400">
+      <td class="py-2">Base</td><td>1</td><td>ripple</td><td>false</td><td>mux</td><td>behavioral</td>
+      <td>${base.latency ?? 16}</td><td>${base.logic_depth ?? "—"}</td>
+      <td>${base.resources != null ? Number(base.resources).toLocaleString() : "—"}</td>
+      <td class="py-2 text-right">Reference</td>
+    </tr>
+  `);
+  (run.attempts || []).forEach((att) => {
+    const p = att.proposal || {};
+    const r = att.result || {};
+    const status = att.selected
+      ? `<span class="text-emerald-600 font-semibold">Winner</span>`
+      : att.feasible
+      ? `<span class="text-blue-600">Feasible</span>`
+      : `<span class="text-amber-600">Over Cap</span>`;
+    rows.push(`
+      <tr>
+        <td class="py-2 font-semibold">#${att.number}</td>
+        <td>${p.lanes ?? "—"}</td>
+        <td>${p.topology || "ripple"}</td>
+        <td>${p.pipelined ? "true" : "false"}</td>
+        <td>${p.storage_mode || "mux"}</td>
+        <td>${p.adder_type || "behavioral"}</td>
+        <td>${r.latency ?? "—"}</td>
+        <td>${r.logic_depth ?? "—"}</td>
+        <td>${r.resources != null ? Number(r.resources).toLocaleString() : "—"}</td>
+        <td class="py-2 text-right">${status}</td>
+      </tr>
+    `);
+  });
+  tbody.innerHTML = rows.join("");
 }
 
-function stopLiveLoopAnimation() {
-  if (liveAnimTimer) {
-    clearInterval(liveAnimTimer);
-    liveAnimTimer = null;
-  }
-  document.querySelectorAll(".circuit-chip").forEach((n) => n.classList.remove("active-chip"));
+function renderRtl(run) {
+  const attempts = run.attempts || [];
+  const win = attempts.find((a) => a.selected) || attempts[attempts.length - 1];
+  const p = (win && win.proposal) || {};
+  el("rtl-code").textContent = `// Selected Configuration:
+// lanes=${p.lanes || 1}, topology=${p.topology || "ripple"}, pipelined=${Boolean(p.pipelined)}, storage=${p.storage_mode || "mux"}, adder=${p.adder_type || "behavioral"}
+// Candidate Hash: ${(run.selected && run.selected.candidate_hash) || "—"}`;
 }
 
-// -------------------------------------------------------------
-// Initialize
-// -------------------------------------------------------------
-loadRuns();
+// Initial boot
+loadRuns(true);

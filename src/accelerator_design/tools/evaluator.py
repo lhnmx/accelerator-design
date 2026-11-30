@@ -130,7 +130,8 @@ class Evaluator:
         result = {"status": "pending", "candidate_hash": source_hash, "config_hash": None,
                   "evaluation_settings": asdict(self.config),
                   "supplemental_hash": None, "latency": None, "interval": None,
-                  "resources": None, "cell_types": {}, "artifacts": str(job),
+                  "resources": None, "logic_depth": None, "effective_delay": None,
+                  "cell_types": {}, "artifacts": str(job),
                   "length": self.config.length}
         try:
             validate_source(source)
@@ -168,12 +169,16 @@ class Evaluator:
                            "synth -top dot_product -flatten\n")
                 flow = (f"read_verilog -sv candidate.sv\n"
                         f"hierarchy -check -top dot_product -chparam N {self.config.length}\n"
-                        + mapping + "check -assert\nwrite_json netlist.json\n")
+                        + mapping + "check -assert\nwrite_json netlist.json\nltp -noff\n")
                 (job / "synthesis.ys").write_text(flow)
-                self.run_tool([self.executables["yosys"], "-s", "synthesis.ys"],
-                              job, self.config.synthesis_timeout, "synthesize")
+                synth_log = self.run_tool([self.executables["yosys"], "-s", "synthesis.ys"],
+                                          job, self.config.synthesis_timeout, "synthesize")
                 counts = resource_counts(json.loads((job / "netlist.json").read_text()))
-                result.update(resources=sum(counts.values()), cell_types=counts,
+                ltp_match = re.search(r"Longest topological path in dot_product \(length=(\d+)\):", synth_log)
+                logic_depth = int(ltp_match.group(1)) if ltp_match else None
+                effective_delay = (latency * logic_depth) if logic_depth is not None else None
+                result.update(resources=sum(counts.values()), logic_depth=logic_depth,
+                              effective_delay=effective_delay, cell_types=counts,
                               synthesis_flow_hash=digest(flow))
             result["status"] = "pass"
         except ToolError as error:

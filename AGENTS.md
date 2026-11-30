@@ -2,39 +2,44 @@
 
 ## Project Structure & Module Organization
 
-This repository is currently a proposal-stage workspace. Its existing project artifact is `Four Agent Accelerator Design Proposal.pdf` in the repository root. No source, test, or asset directories are present yet.
+This repository implements an LLM-assisted hardware accelerator design and evaluation pipeline for a signed integer dot-product accelerator, alongside the original `Four Agent Accelerator Design Proposal.pdf`.
 
-Keep the proposal easy to locate. As implementation begins, group source code, tests, and supporting documentation into clearly named directories such as `src/`, `tests/`, and `docs/`. These are suggested locations, not existing modules. Document the chosen structure when adding it.
+- `rtl/` — Baseline Verilog/SystemVerilog hardware (`dot_product.sv`).
+- `src/accelerator_design/` — Python package (`core/`, `agents/`, `tools/`, `baselines/`).
+  - `baselines/templates.py` — Trusted RTL template generator (`lanes`, `topology`, `pipelined`, `storage_mode`, `adder_type`).
+  - `tools/evaluator.py` — Deterministic Icarus Verilog simulation and Yosys synthesis/timing (`ltp -noff`) pipeline.
+  - `core/controller.py` — Budget enforcement, attempt accounting, and goal-based selection (`min-latency`, `min-area`, `balanced`, `min-delay`).
+  - `agents/methods.py` — Four-agent, single-agent, parameter-sweep, and scripted search methods.
+- `dashboard/` — Local web UI (`server.py`) for inspecting live and historical `build/**/run.json` runs.
+- `scripts/` — CLI helpers (`simulate.py` for waveform demo, `check.py` for environment sanity checks).
+- `tests/` — Verilog testbench (`tb_dot_product.sv`) and Python unit tests (`tests/unit/`).
+- `docs/` — Architecture diagrams and design templates.
 
 ## Build, Test, and Development Commands
 
-No build system, dependency manifest, development server, or automated test commands are configured. Do not assume commands such as `npm test` or `make build` work here.
+Prerequisites on macOS with Homebrew:
 
-For the current documentation workflow:
+```sh
+brew install icarus-verilog yosys uv
+uv sync
+```
 
-- `ls -la` lists root files, including hidden configuration.
-- `open "Four Agent Accelerator Design Proposal.pdf"` opens the proposal on macOS for review.
+Common commands:
 
-When introducing executable code, provide reproducible setup, build, and test commands alongside the implementation.
+- `uv run pytest tests/unit` — Run Python unit tests.
+- `uv run python scripts/check.py --team merge-minds --require-hardware` — Verify Python and hardware toolchain (`iverilog`, `vvp`, `yosys`).
+- `uv run python scripts/simulate.py --view` — Run the baseline Verilog simulation and open Surfer.
+- `uv run python dashboard/server.py` — Launch the live dashboard at `http://127.0.0.1:8080`.
+- `uv run accelerator-design run --team merge-minds --method sweep --length 16 --candidates 4` — Run a parameter sweep.
 
 ## Coding Style & Naming Conventions
 
-No programming language, formatter, or linter has been established. Choose language-appropriate tooling when code is introduced and record its invocation.
-
-Use descriptive filenames and consistent indentation within each file. Write Markdown with descriptive headings, concise paragraphs, and fenced code blocks for command examples. Avoid renaming the proposal without updating references.
+Python code targets Python 3.14 (managed via `uv` and `pyproject.toml`). Keep controller and evaluator changes deterministic and well-tested. Avoid modifying `rtl/dot_product.sv` or the default baseline template string without updating expected hashes and tests.
 
 ## Testing Guidelines
 
-No testing framework or coverage requirement exists. Review documentation changes for accuracy, valid paths, and working commands. For PDF revisions, inspect the rendered pages for readable text and intact diagrams.
-
-Future code contributions should include tests for meaningful behavior and document how to run them.
+Run `uv run pytest tests/unit` after Python changes. When modifying `templates.py` or `evaluator.py`, validate generated RTL with `iverilog` and `yosys` to ensure zero warnings, exact arithmetic, and valid netlists.
 
 ## Commit & Pull Request Guidelines
 
-This directory has no Git metadata, so no historical commit convention can be inferred. Once version control is initialized, use concise, imperative subjects such as `docs: clarify accelerator design assumptions`.
-
-Pull requests should explain the change, its purpose, and validation performed. Link relevant issues when available; include page references or screenshots for visual proposal changes.
-
-## Agent-Specific Instructions
-
-Explain changes step by step so the contributor can understand each modification. Distinguish observed repository behavior from proposed conventions. Keep changes focused on the requested task.
+Use concise, imperative commit subjects such as `feat: add shift-register storage mode and timing metric`. Pull requests should explain the change, its purpose, and validation performed.

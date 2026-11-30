@@ -54,8 +54,8 @@ def parser():
         cmd.add_argument("--output-usd-per-million", type=float)
         cmd.add_argument("--completion-tokens", type=int, default=2048)
         cmd.add_argument("--model-timeout", type=float, default=60)
-        cmd.add_argument("--goal", choices=("min-latency", "min-area", "balanced"), default="min-latency",
-                         help="Optimization goal: min-latency, min-area, or balanced (ADP)")
+        cmd.add_argument("--goal", choices=("min-latency", "min-area", "balanced", "min-delay"), default="min-latency",
+                         help="Optimization goal: min-latency, min-area, balanced (ADP), or min-delay")
         cmd.add_argument("--prompt", help="Natural-language design directive passed to agents")
         cmd.add_argument("--target-latency", type=int, help="Optional latency target in clock cycles")
         cmd.add_argument("--target-area", type=int, help="Optional gate count ceiling")

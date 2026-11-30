@@ -3,7 +3,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
 
-from accelerator_design.baselines.templates import legal_lanes, render, LEGAL_TOPOLOGIES, LEGAL_PIPELINED
+from accelerator_design.baselines.templates import (
+    LEGAL_ADDER_TYPES,
+    LEGAL_PIPELINED,
+    LEGAL_STORAGE_MODES,
+    LEGAL_TOPOLOGIES,
+    legal_lanes,
+    render,
+)
 from accelerator_design.cli import parser
 from accelerator_design.core.controller import Controller, RunConfig
 from accelerator_design.tools.evaluator import validate_source
@@ -13,14 +20,19 @@ class ExtendedTemplatesTest(unittest.TestCase):
     def test_legal_options(self):
         self.assertEqual(LEGAL_TOPOLOGIES, ("ripple", "tree"))
         self.assertEqual(LEGAL_PIPELINED, (False, True))
+        self.assertEqual(LEGAL_STORAGE_MODES, ("mux", "shift"))
+        self.assertEqual(LEGAL_ADDER_TYPES, ("behavioral", "carry_save"))
 
     def test_render_validation(self):
         for lanes in (1, 2, 4, 8, 16):
             for topo in ("ripple", "tree"):
                 for pipe in (False, True):
-                    src = render(lanes, topology=topo, pipelined=pipe)
-                    validate_source(src)
-                    self.assertIn("module dot_product", src)
+                    for storage in ("mux", "shift"):
+                        for adder in ("behavioral", "carry_save"):
+                            src = render(lanes, topology=topo, pipelined=pipe,
+                                         storage_mode=storage, adder_type=adder)
+                            validate_source(src)
+                            self.assertIn("module dot_product", src)
 
     def test_invalid_render_options(self):
         with self.assertRaises(ValueError):
@@ -29,6 +41,10 @@ class ExtendedTemplatesTest(unittest.TestCase):
             render(4, topology="invalid")
         with self.assertRaises(ValueError):
             render(4, pipelined="yes")
+        with self.assertRaises(ValueError):
+            render(4, storage_mode="ram")
+        with self.assertRaises(ValueError):
+            render(4, adder_type="kogge")
 
 
 class ConfigAndCliTest(unittest.TestCase):
@@ -132,6 +148,49 @@ class GoalSelectionTest(unittest.TestCase):
         # In min-area with target_latency=4, the 4-lane design (3812 cells) should be preferred over the 8-lane design (6480 cells)
         self.assertEqual(res["selected"]["resources"], 3812)
         self.assertEqual(res["selected"]["latency"], 4)
+
+    def test_min_delay_goal_selection(self):
+        class DelayMockEvaluator(MockEvaluator):
+            def evaluate(self, source, supplemental=None):
+                res = super().evaluate(source, supplemental)
+                pipelined = "reg pipe_valid" in source
+                # Pipelined has +1 cycle latency (3 vs 2) but much shorter logic depth (20 vs 50)
+                res["logic_depth"] = 20 if pipelined else 50
+                res["effective_delay"] = res["latency"] * res["logic_depth"]
+                return res
+
+        class DelayMockMethod:
+            def __init__(self):
+                self.decisions = []
+                self.proposals = [
+                    {"lanes": 8, "topology": "ripple", "pipelined": False, "hypothesis": "2 cycles, deep path"},
+                    {"lanes": 8, "topology": "tree", "pipelined": True, "storage_mode": "shift", "adder_type": "carry_save", "hypothesis": "3 cycles, shallow path"},
+                ]
+                self.idx = 0
+
+            def action(self, state):
+                return {"action": "explore" if self.idx < len(self.proposals) else "stop",
+                        "parent": state["best_hash"], "reason": "test"}
+
+            def proposal(self, state):
+                p = self.proposals[self.idx]
+                self.idx += 1
+                return p
+
+            def tests(self, state):
+                return {"cases": [], "diagnosis": "ok"}
+
+            def interpret(self, state):
+                return {"interpretation": "ok"}
+
+        evaluator = DelayMockEvaluator()
+        method = DelayMockMethod()
+        config = RunConfig("team", method="sweep", goal="min-delay", candidate_limit=2)
+        controller = Controller(Path(self.temp.name) / "run_delay", evaluator, method, config)
+        res = controller.run()
+        self.assertEqual(res["status"], "completed")
+        self.assertEqual(res["selected"]["effective_delay"], 60)
+        self.assertEqual(res["selected"]["logic_depth"], 20)
 
 
 if __name__ == "__main__":
