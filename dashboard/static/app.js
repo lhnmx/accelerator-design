@@ -1,7 +1,7 @@
 // ChipStudio · Visual-First AI Hardware Lab
 
 let selectedGoal = "min-latency";
-let currentRunPath = null;
+let currentRunId = null;
 let currentRunData = null;
 let selectedStepKey = null;
 let pollTimer = null;
@@ -52,13 +52,16 @@ el("build-btn").addEventListener("click", async () => {
   btn.disabled = true;
   btn.classList.add("opacity-60");
   try {
-    const res = await fetch("/api/run", {
+    const res = await fetch("/api/start-run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        mode: "real",
         goal: selectedGoal,
         method: el("engine-select").value,
         prompt: el("prompt-input").value.trim(),
+        length: 16,
+        candidates: 4,
       }),
     });
     const data = await res.json();
@@ -76,9 +79,9 @@ el("build-btn").addEventListener("click", async () => {
 el("refresh-btn").addEventListener("click", () => loadRuns(true));
 
 el("run-select").addEventListener("change", (e) => {
-  currentRunPath = e.target.value;
+  currentRunId = e.target.value;
   selectedStepKey = null;
-  if (currentRunPath) loadRunDetails(currentRunPath);
+  if (currentRunId) loadRunDetails(currentRunId);
 });
 
 el("copy-rtl-btn").addEventListener("click", () => {
@@ -108,24 +111,24 @@ async function loadRuns(autoSelectNewest = false) {
     }
     runs.forEach((r) => {
       const opt = document.createElement("option");
-      opt.value = r.path;
+      opt.value = r.run_id;
       const lat = r.best_latency != null ? `${r.best_latency}c` : "…";
       opt.textContent = `${r.method} · N=${r.length} · ${lat}`;
       sel.appendChild(opt);
     });
-    if (autoSelectNewest || !currentRunPath || !runs.some((r) => r.path === currentRunPath)) {
-      currentRunPath = runs[0].path;
+    if (autoSelectNewest || !currentRunId || !runs.some((r) => r.run_id === currentRunId)) {
+      currentRunId = runs[0].run_id;
     }
-    sel.value = currentRunPath;
-    await loadRunDetails(currentRunPath);
+    sel.value = currentRunId;
+    await loadRunDetails(currentRunId);
   } catch (e) {
     console.error(e);
   }
 }
 
-async function loadRunDetails(path) {
+async function loadRunDetails(runId) {
   try {
-    const res = await fetch(`/api/run?path=${encodeURIComponent(path)}`);
+    const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
     const run = await res.json();
     if (!run || run.error) return;
     currentRunData = run;
