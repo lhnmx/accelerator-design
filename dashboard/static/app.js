@@ -61,7 +61,7 @@ el("build-btn").addEventListener("click", async () => {
         method: el("engine-select").value,
         prompt: el("prompt-input").value.trim(),
         length: 16,
-        candidates: 4,
+        candidates: 6,
       }),
     });
     const data = await res.json();
