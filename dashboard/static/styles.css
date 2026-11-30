@@ -7,16 +7,27 @@ body {
   font-family: var(--font-sans);
   background: #f8fafc;
   color: #0f172a;
+  font-variant-numeric: tabular-nums;
 }
 
 .font-mono {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-pill {
+  color: #64748b;
+  border-radius: 6px;
+}
+
+.goal-pill:hover {
+  color: #0f172a;
 }
 
 .goal-pill.active {
-  background: #0f172a;
-  color: #ffffff;
-  border-color: #0f172a;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
 .step-pill.active {
@@ -25,9 +36,44 @@ body {
   border-color: #0f172a;
 }
 
-.tab-btn.active {
+.tab-btn {
+  color: #64748b;
+  border-radius: 6px;
+}
+
+.tab-btn:hover {
   color: #0f172a;
-  border-bottom: 2px solid #0f172a;
+}
+
+.tab-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+@keyframes signalFlow {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.signal-trace {
+  stroke-dasharray: 5 3;
+  animation: signalFlow 1.2s linear infinite;
+}
+
+.tradeoff-point {
+  cursor: pointer;
+  transition: transform 0.12s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.tradeoff-point:hover {
+  transform: scale(1.35);
 }
 
 ::-webkit-scrollbar {

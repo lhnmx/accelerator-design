@@ -21,12 +21,8 @@ function escapeHtml(s) {
 // -------------------------------------------------------------
 document.querySelectorAll(".goal-pill").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".goal-pill").forEach((b) => {
-      b.classList.remove("active");
-      b.classList.add("text-slate-600");
-    });
+    document.querySelectorAll(".goal-pill").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    btn.classList.remove("text-slate-600");
     selectedGoal = btn.dataset.goal || "min-latency";
     if (btn.dataset.prompt) el("prompt-input").value = btn.dataset.prompt;
   });
@@ -34,12 +30,8 @@ document.querySelectorAll(".goal-pill").forEach((btn) => {
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => {
-      b.classList.remove("active");
-      b.classList.add("text-slate-400");
-    });
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    btn.classList.remove("text-slate-400");
     const target = btn.dataset.tab;
     ["timeline", "table", "rtl"].forEach((t) => {
       el(`tab-${t}`).classList.toggle("hidden", t !== target);
@@ -226,20 +218,36 @@ function renderKpis(run) {
 
   const baseLat = baseline.latency || 16;
   const bestLat = selected.latency;
+  const speedDelta = el("kpi-speed-delta");
   if (bestLat != null) {
     el("kpi-speed").textContent = `${(baseLat / bestLat).toFixed(1)}×`;
     el("kpi-speed-sub").textContent = `${bestLat} cycles (was ${baseLat})`;
+    if (speedDelta) {
+      const saved = baseLat - bestLat;
+      speedDelta.textContent = saved > 0 ? `-${saved}c` : "0c";
+      speedDelta.classList.remove("hidden");
+    }
   } else {
     el("kpi-speed").textContent = "—";
     el("kpi-speed-sub").textContent = `Baseline ${baseLat}c`;
+    if (speedDelta) speedDelta.classList.add("hidden");
   }
 
+  const depthDelta = el("kpi-depth-delta");
   if (selected.logic_depth != null) {
     el("kpi-depth").textContent = `${selected.logic_depth}`;
     el("kpi-depth-sub").textContent = selected.effective_delay != null ? `Delay: ${selected.effective_delay.toLocaleString()}` : "Logic depth";
+    if (depthDelta && baseline.logic_depth != null) {
+      const pct = Math.round(((baseline.logic_depth - selected.logic_depth) / baseline.logic_depth) * 100);
+      depthDelta.textContent = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
+      depthDelta.classList.remove("hidden");
+    } else if (depthDelta) {
+      depthDelta.classList.add("hidden");
+    }
   } else {
     el("kpi-depth").textContent = "—";
     el("kpi-depth-sub").textContent = "Logic depth (ltp)";
+    if (depthDelta) depthDelta.classList.add("hidden");
   }
 
   if (selected.resources != null) {
@@ -458,7 +466,7 @@ function buildChipSvg(c, ch) {
   svg += `<text x="146" y="200" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">${storageMode === "shift" ? `>> ${8 * lanes}b/cyc` : `idx += ${lanes}`}</text>`;
 
   // Interconnect: Buffer -> MAC Array
-  svg += `<line x1="194" y1="135" x2="218" y2="135" stroke="#0284c7" stroke-width="2" />`;
+  svg += `<line x1="194" y1="135" x2="218" y2="135" stroke="#0284c7" stroke-width="2" class="signal-trace" />`;
 
   // Block 2: Parallel MAC Array (x: 218..364)
   const macStroke = ch.lanes ? "#2563eb" : "#94a3b8";
@@ -489,7 +497,7 @@ function buildChipSvg(c, ch) {
   }
 
   // Interconnect: MAC -> Adder
-  svg += `<line x1="364" y1="135" x2="388" y2="135" stroke="#059669" stroke-width="2" />`;
+  svg += `<line x1="364" y1="135" x2="388" y2="135" stroke="#059669" stroke-width="2" class="signal-trace" />`;
 
   // Block 3: Adder Network (x: 388..524)
   const addStroke = ch.topo || ch.adder ? "#059669" : "#94a3b8";
@@ -531,7 +539,7 @@ function buildChipSvg(c, ch) {
   svg += `<text x="456" y="206" text-anchor="middle" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">${c.logic_depth ? `depth = ${c.logic_depth}` : "32-bit partial"}</text>`;
 
   // Interconnect: Adder -> Pipeline
-  svg += `<line x1="524" y1="135" x2="542" y2="135" stroke="${pipelined ? "#7c3aed" : "#94a3b8"}" stroke-width="2" />`;
+  svg += `<line x1="524" y1="135" x2="542" y2="135" stroke="${pipelined ? "#7c3aed" : "#94a3b8"}" stroke-width="2" class="signal-trace" />`;
 
   // Block 4: Pipeline Register (x: 542..574)
   if (pipelined) {
@@ -548,7 +556,7 @@ function buildChipSvg(c, ch) {
   }
 
   // Interconnect: Pipeline -> Accumulator
-  svg += `<line x1="574" y1="135" x2="590" y2="135" stroke="#d97706" stroke-width="2" />`;
+  svg += `<line x1="574" y1="135" x2="590" y2="135" stroke="#d97706" stroke-width="2" class="signal-trace" />`;
 
   // Block 5: 32-bit Accumulator (x: 590..644)
   svg += `
@@ -561,21 +569,25 @@ function buildChipSvg(c, ch) {
 }
 
 // -------------------------------------------------------------
-// Visual Trade-off Chart (Cycles vs. Gates)
+// Visual Trade-off Chart (Cycles vs. Gates + Pareto + Tooltip)
 // -------------------------------------------------------------
 function renderTradeoffChart(run) {
   const svg = el("tradeoff-svg");
+  const tooltip = el("chart-tooltip");
   const cap = run.resource_cap || 8880;
   const pts = [];
 
   if (run.baseline && run.baseline.latency && run.baseline.resources) {
-    pts.push({ label: "Base", x: run.baseline.resources, y: run.baseline.latency, kind: "base" });
+    pts.push({ key: "baseline", label: "Base", info: "1L ripple · mux", x: run.baseline.resources, y: run.baseline.latency, kind: "base" });
   }
-  (run.attempts || []).forEach((a) => {
+  (run.attempts || []).forEach((a, idx) => {
     const r = a.result || {};
+    const p = a.proposal || {};
     if (r.latency != null && r.resources != null) {
       pts.push({
+        key: String(idx),
         label: `#${a.number}`,
+        info: `${p.lanes || 1}L ${p.topology || "ripple"} ${p.storage_mode || "mux"}`,
         x: r.resources,
         y: r.latency,
         kind: a.selected ? "win" : a.feasible ? "ok" : "over",
@@ -597,7 +609,14 @@ function renderTradeoffChart(run) {
   const sy = (v) => padT + H - (v / maxY) * H;
 
   const capX = sx(cap);
-  let out = `
+  let out = "";
+  // Soft gridlines
+  for (let g = 1; g <= 3; g++) {
+    const gy = padT + (H * g) / 4;
+    out += `<line x1="${padL}" y1="${gy}" x2="${420 - padR}" y2="${gy}" stroke="#f1f5f9" stroke-width="1" />`;
+  }
+
+  out += `
     <line x1="${padL}" y1="${padT + H}" x2="${420 - padR}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
     <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
     <line x1="${capX}" y1="${padT}" x2="${capX}" y2="${padT + H}" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 3" />
@@ -606,17 +625,52 @@ function renderTradeoffChart(run) {
     <text x="10" y="${padT + H / 2}" text-anchor="middle" font-size="9" fill="#64748b" transform="rotate(-90 10 ${padT + H / 2})">Cycles</text>
   `;
 
-  pts.forEach((p) => {
+  // Pareto frontier among feasible points
+  const feasiblePts = pts.filter((p) => p.kind !== "over").sort((a, b) => a.x - b.x);
+  const pareto = [];
+  let minY = Infinity;
+  feasiblePts.forEach((p) => {
+    if (p.y < minY) {
+      pareto.push(p);
+      minY = p.y;
+    }
+  });
+  if (pareto.length > 1) {
+    const d = pareto.map((p, i) => `${i === 0 ? "M" : "L"} ${sx(p.x)} ${sy(p.y)}`).join(" ");
+    out += `<path d="${d}" fill="none" stroke="#10b981" stroke-width="1.5" stroke-dasharray="3 3" stroke-opacity="0.65" />`;
+  }
+
+  pts.forEach((p, idx) => {
     const cx = sx(p.x), cy = sy(p.y);
     const color = p.kind === "win" ? "#10b981" : p.kind === "over" ? "#f59e0b" : p.kind === "base" ? "#94a3b8" : "#3b82f6";
     if (p.kind === "win") {
       out += `<circle cx="${cx}" cy="${cy}" r="8" fill="#10b981" fill-opacity="0.2" />`;
     }
-    out += `<circle cx="${cx}" cy="${cy}" r="${p.kind === "win" ? 5 : 4}" fill="${color}" stroke="#ffffff" stroke-width="1.5" />`;
-    out += `<text x="${cx}" y="${cy - 7}" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" fill="#334155">${p.label}</text>`;
+    out += `<circle class="tradeoff-point" data-pt-idx="${idx}" cx="${cx}" cy="${cy}" r="${p.kind === "win" ? 5 : 4.5}" fill="${color}" stroke="#ffffff" stroke-width="1.5" />`;
+    out += `<text x="${cx}" y="${cy - 8}" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" fill="#334155" pointer-events="none">${p.label}</text>`;
   });
 
   svg.innerHTML = out;
+
+  svg.querySelectorAll(".tradeoff-point").forEach((circle) => {
+    const pt = pts[Number(circle.dataset.ptIdx)];
+    circle.addEventListener("mouseenter", (e) => {
+      if (!tooltip) return;
+      tooltip.textContent = `${pt.label} · ${pt.info} · ${pt.y}c · ${Number(pt.x).toLocaleString()}g`;
+      tooltip.classList.remove("hidden");
+      const rect = svg.parentElement.getBoundingClientRect();
+      const cRect = circle.getBoundingClientRect();
+      tooltip.style.left = `${Math.max(8, Math.min(rect.width - 210, cRect.left - rect.left - 60))}px`;
+      tooltip.style.top = `${Math.max(8, cRect.top - rect.top - 34)}px`;
+    });
+    circle.addEventListener("mouseleave", () => {
+      if (tooltip) tooltip.classList.add("hidden");
+    });
+    circle.addEventListener("click", () => {
+      selectedStepKey = pt.key;
+      renderChipSection(currentRunData);
+    });
+  });
 }
 
 // -------------------------------------------------------------
@@ -684,8 +738,8 @@ function renderTable(run) {
       ? `<span class="text-blue-600">Feasible</span>`
       : `<span class="text-amber-600">Over Cap</span>`;
     rows.push(`
-      <tr>
-        <td class="py-2 font-semibold">#${att.number}</td>
+      <tr class="${att.selected ? "bg-emerald-50/50" : "hover:bg-slate-50/80"} transition">
+        <td class="py-2 pl-2 font-semibold">#${att.number}</td>
         <td>${p.lanes ?? "—"}</td>
         <td>${p.topology || "ripple"}</td>
         <td>${p.pipelined ? "true" : "false"}</td>

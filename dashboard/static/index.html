@@ -47,22 +47,24 @@
   <main class="flex-1 w-full max-w-6xl mx-auto px-6 py-6 space-y-5">
 
     <!-- 1. Compact Control Bar -->
-    <section class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
+    <section class="bg-white rounded-xl border border-slate-200/90 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs font-medium text-slate-400 mr-1">Goal:</span>
-        <button type="button" class="goal-pill active px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium transition" data-goal="min-latency" data-prompt="Minimize clock cycles.">Min Cycles</button>
-        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="min-delay" data-prompt="Minimize effective delay (cycles × logic depth).">Min Delay</button>
-        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="min-area" data-prompt="Minimize gate count within 4 cycles.">Min Area</button>
-        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="balanced" data-prompt="Balance cycles and gate count.">Balanced</button>
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">Goal</span>
+        <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/60">
+          <button type="button" class="goal-pill active px-3 py-1 text-xs font-medium transition" data-goal="min-latency" data-prompt="Minimize clock cycles.">Min Cycles</button>
+          <button type="button" class="goal-pill px-3 py-1 text-xs font-medium transition" data-goal="min-delay" data-prompt="Minimize effective delay (cycles × logic depth).">Min Delay</button>
+          <button type="button" class="goal-pill px-3 py-1 text-xs font-medium transition" data-goal="min-area" data-prompt="Minimize gate count within 4 cycles.">Min Area</button>
+          <button type="button" class="goal-pill px-3 py-1 text-xs font-medium transition" data-goal="balanced" data-prompt="Balance cycles and gate count.">Balanced</button>
+        </div>
       </div>
 
       <div class="flex items-center gap-2">
-        <select id="engine-select" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none">
+        <select id="engine-select" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500">
           <option value="four-agent">4-Agent AI</option>
           <option value="sweep">Sweep</option>
         </select>
-        <input id="prompt-input" type="text" value="Minimize clock cycles." placeholder="Optional constraint..." class="w-44 sm:w-56 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-slate-400">
-        <button id="build-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 shadow-sm">
+        <input id="prompt-input" type="text" value="Minimize clock cycles." placeholder="Optional constraint..." class="w-44 sm:w-56 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition">
+        <button id="build-btn" class="bg-slate-900 hover:bg-slate-800 text-white font-medium px-4 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 shadow-sm">
           <span>Run</span>
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </button>
@@ -114,38 +116,44 @@
       <!-- Right: 4 Big KPI Tiles + Tradeoff Plot (5 cols) -->
       <div class="lg:col-span-5 flex flex-col gap-5">
         <div class="grid grid-cols-2 gap-3">
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="text-[11px] font-medium text-slate-400">Speedup</div>
-            <div id="kpi-speed" class="text-2xl font-bold text-slate-900 mt-0.5">—</div>
+          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-slate-400">Speedup</span>
+              <span id="kpi-speed-delta" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hidden"></span>
+            </div>
+            <div id="kpi-speed" class="text-2xl font-bold text-slate-900 mt-1">—</div>
             <div id="kpi-speed-sub" class="text-[11px] text-slate-500 mt-0.5">—</div>
           </div>
 
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="text-[11px] font-medium text-slate-400">Critical Path</div>
-            <div id="kpi-depth" class="text-2xl font-bold text-slate-900 mt-0.5">—</div>
+          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-slate-400">Critical Path</span>
+              <span id="kpi-depth-delta" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 hidden"></span>
+            </div>
+            <div id="kpi-depth" class="text-2xl font-bold text-slate-900 mt-1">—</div>
             <div id="kpi-depth-sub" class="text-[11px] text-slate-500 mt-0.5">—</div>
           </div>
 
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-medium text-slate-400">Chip Size (Gates)</span>
+              <span class="text-[11px] font-medium text-slate-400">Chip Size</span>
               <span id="kpi-size-pct" class="text-[10px] font-mono text-slate-500"></span>
             </div>
-            <div id="kpi-size" class="text-2xl font-bold text-slate-900 mt-0.5">—</div>
+            <div id="kpi-size" class="text-2xl font-bold text-slate-900 mt-1">—</div>
             <div class="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
               <div id="kpi-size-bar" class="h-full bg-blue-600 rounded-full transition-all" style="width: 0%"></div>
             </div>
           </div>
 
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div class="text-[11px] font-medium text-slate-400">Verification & Cost</div>
-            <div id="kpi-status" class="text-2xl font-bold text-emerald-600 mt-0.5">—</div>
+            <div id="kpi-status" class="text-2xl font-bold text-emerald-600 mt-1">—</div>
             <div id="kpi-cost" class="text-[11px] text-slate-500 mt-0.5">—</div>
           </div>
         </div>
 
         <!-- Visual Pareto / Trade-off Chart -->
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex-1 flex flex-col">
+        <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex-1 flex flex-col relative">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-semibold text-slate-900">Speed vs. Size Trade-off</span>
             <div class="flex items-center gap-3 text-[10px] text-slate-500">
@@ -155,17 +163,18 @@
             </div>
           </div>
           <svg id="tradeoff-svg" class="w-full h-36" viewBox="0 0 420 150" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div id="chart-tooltip" class="hidden pointer-events-none absolute z-20 bg-white border border-slate-200 shadow-md rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-800"></div>
         </div>
       </div>
     </section>
 
     <!-- 3. Tabbed Details (Agent Timeline | Table & RTL) -->
-    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="border-b border-slate-200 px-5 flex items-center justify-between">
-        <div class="flex items-center gap-6">
-          <button type="button" class="tab-btn active py-3 text-xs font-semibold transition" data-tab="timeline">Agent Activity</button>
-          <button type="button" class="tab-btn py-3 text-xs font-semibold text-slate-400 hover:text-slate-700 transition" data-tab="table">All Attempts</button>
-          <button type="button" class="tab-btn py-3 text-xs font-semibold text-slate-400 hover:text-slate-700 transition" data-tab="rtl">Verilog RTL</button>
+    <section class="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+      <div class="border-b border-slate-200/80 px-5 py-2.5 flex items-center justify-between bg-slate-50/50">
+        <div class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/60">
+          <button type="button" class="tab-btn active px-3 py-1 text-xs font-medium transition" data-tab="timeline">Agent Activity</button>
+          <button type="button" class="tab-btn px-3 py-1 text-xs font-medium transition" data-tab="table">All Attempts</button>
+          <button type="button" class="tab-btn px-3 py-1 text-xs font-medium transition" data-tab="rtl">Verilog RTL</button>
         </div>
         <span id="run-meta" class="text-[11px] font-mono text-slate-400"></span>
       </div>
