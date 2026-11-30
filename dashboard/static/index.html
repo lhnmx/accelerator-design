@@ -50,10 +50,10 @@
     <section class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs font-medium text-slate-400 mr-1">Goal:</span>
-        <button type="button" class="goal-pill active px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium transition" data-goal="min-latency" data-prompt="Minimize clock cycles.">⚡ Min Cycles</button>
-        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="min-delay" data-prompt="Minimize effective delay (cycles × logic depth).">⏱ Min Delay</button>
-        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="min-area" data-prompt="Minimize gate count within 4 cycles.">📐 Min Area</button>
-        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="balanced" data-prompt="Balance cycles and gate count.">⚖️ Balanced</button>
+        <button type="button" class="goal-pill active px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium transition" data-goal="min-latency" data-prompt="Minimize clock cycles.">Min Cycles</button>
+        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="min-delay" data-prompt="Minimize effective delay (cycles × logic depth).">Min Delay</button>
+        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="min-area" data-prompt="Minimize gate count within 4 cycles.">Min Area</button>
+        <button type="button" class="goal-pill px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" data-goal="balanced" data-prompt="Balance cycles and gate count.">Balanced</button>
       </div>
 
       <div class="flex items-center gap-2">
@@ -81,11 +81,11 @@
       </div>
       <div id="live-stages" class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px] font-medium">
         <div data-stage="baseline" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">1. Baseline</div>
-        <div data-stage="orchestrator" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">🎯 Orchestrator</div>
-        <div data-stage="designer" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">📐 Designer</div>
-        <div data-stage="tester" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">🧪 Tester</div>
-        <div data-stage="evaluating" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">⚡ Sim + Synth</div>
-        <div data-stage="benchmarker" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">📊 Benchmarker</div>
+        <div data-stage="orchestrator" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">2. Orchestrator</div>
+        <div data-stage="designer" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">3. Designer</div>
+        <div data-stage="tester" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">4. Tester</div>
+        <div data-stage="evaluating" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">5. Sim + Synth</div>
+        <div data-stage="benchmarker" class="stage-chip px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 text-center">6. Benchmarker</div>
       </div>
       <div id="live-error" class="hidden text-xs font-mono text-red-300 bg-red-950/60 border border-red-800/70 rounded-lg p-2.5"></div>
     </section>

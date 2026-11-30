@@ -255,7 +255,7 @@ function renderKpis(run) {
   }
 
   const passed = selected.status === "pass";
-  el("kpi-status").textContent = passed ? "✓ Pass" : (run.status || "Pending");
+  el("kpi-status").textContent = passed ? "Pass" : (run.status || "Pending");
   el("kpi-status").className = `text-2xl font-bold mt-0.5 ${passed ? "text-emerald-600" : "text-amber-600"}`;
 
   if (config.method === "sweep" || config.method === "scripted") {

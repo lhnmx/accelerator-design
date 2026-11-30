@@ -296,9 +296,9 @@ def main():
     with socketserver.TCPServer((args.host, port), Handler) as httpd:
         url = f"http://{args.host}:{port}"
         print("=" * 60)
-        print("🚀 Accelerator Design Agent Dashboard")
-        print(f"📡 Serving at: {url}")
-        print(f"📁 Monitoring: {build_dir}")
+        print("Accelerator Design Agent Dashboard")
+        print(f"Serving at: {url}")
+        print(f"Monitoring: {build_dir}")
         print("Press Ctrl+C to stop.")
         print("=" * 60)
 
