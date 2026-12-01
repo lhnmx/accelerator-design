@@ -1,0 +1,295 @@
+{
+  "date": "2026-12-01",
+  "heldout_seed": 6271051406748345401,
+  "limitations": [
+    "One repetition per agent mode at N32; no matched old-version control or claim of improved success rate, optimization quality or lower cost. Planning guidance is advisory and models can still propose combinations outside the cycle lists.",
+    "API prices are configured estimates rather than invoice data. Codex allowance is separate.",
+    "Trusted templates, cycle counts, generic cells and logic-depth proxies; no physical timing or chip-area measurement.",
+    "Source-hash deduplication does not prove distinct hardware behavior or distinct synthesized netlists."
+  ],
+  "purpose": "Separate live compatibility validation of explicit cycle-feasible lane guidance",
+  "reported_model_identity": {
+    "reported_model_ids": [
+      "gpt-4o-2024-08-06"
+    ],
+    "requests": 82,
+    "returned_responses": 82,
+    "status": "verified",
+    "unidentified_responses": 0
+  },
+  "rows": [
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.5099375,
+        "median": 0.5099375,
+        "min": 0.5099375
+      },
+      "failed_attempts": 6,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 90.625,
+        "median": 90.625,
+        "min": 90.625
+      },
+      "latency": {
+        "max": 3,
+        "median": 3,
+        "min": 3
+      },
+      "length": 32,
+      "method": "four-agent",
+      "objective": {
+        "max": 10724,
+        "median": 10724,
+        "min": 10724
+      },
+      "objective_improvement_percent": {
+        "max": -257.94392523364485,
+        "median": -257.94392523364485,
+        "min": -257.94392523364485
+      },
+      "resources": {
+        "max": 10724,
+        "median": 10724,
+        "min": 10724
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 179702,
+        "median": 179702,
+        "min": 179702
+      },
+      "tool_calls": {
+        "max": 33,
+        "median": 33,
+        "min": 33
+      },
+      "transaction_interval": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "wall_seconds": {
+        "max": 115.96243874996435,
+        "median": 115.96243874996435,
+        "min": 115.96243874996435
+      }
+    },
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.5115025,
+        "median": 0.5115025,
+        "min": 0.5115025
+      },
+      "failed_attempts": 9,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 90.625,
+        "median": 90.625,
+        "min": 90.625
+      },
+      "latency": {
+        "max": 3,
+        "median": 3,
+        "min": 3
+      },
+      "length": 32,
+      "method": "single-agent",
+      "objective": {
+        "max": 10980,
+        "median": 10980,
+        "min": 10980
+      },
+      "objective_improvement_percent": {
+        "max": -266.4886515353805,
+        "median": -266.4886515353805,
+        "min": -266.4886515353805
+      },
+      "resources": {
+        "max": 10980,
+        "median": 10980,
+        "min": 10980
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 184057,
+        "median": 184057,
+        "min": 184057
+      },
+      "tool_calls": {
+        "max": 27,
+        "median": 27,
+        "min": 27
+      },
+      "transaction_interval": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "wall_seconds": {
+        "max": 94.59486441599438,
+        "median": 94.59486441599438,
+        "min": 94.59486441599438
+      }
+    }
+  ],
+  "runs": [
+    {
+      "architecture": {
+        "adder_type": "behavioral",
+        "lanes": 16,
+        "pipelined": true,
+        "storage_mode": "shift",
+        "topology": "tree"
+      },
+      "attempts": 10,
+      "diagnosis_errors": 0,
+      "duplicates": 3,
+      "effective_delay": 180,
+      "estimated_cost_usd": 0.5115025,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 3,
+      "length": 32,
+      "logic_depth": 60,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 40,
+      "resources": 10980,
+      "run": "n32-r0-single-agent",
+      "selected_hash": "7d01182c27ae340ea82fa0daaea14a2b28b774687b75120fc3d0e8a9b4d17b1f",
+      "selection_digest": "2815834f56185923a70ae89dc3cbea615ba97b7b29cc0d6a05e93bc568687091",
+      "status": "completed",
+      "termination_reason": "candidate_limit",
+      "tokens": 184057
+    },
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 16,
+        "pipelined": true,
+        "storage_mode": "shift",
+        "topology": "ripple"
+      },
+      "attempts": 9,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 198,
+      "estimated_cost_usd": 0.5099375,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 3,
+      "length": 32,
+      "logic_depth": 66,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 42,
+      "resources": 10724,
+      "run": "n32-r0-four-agent",
+      "selected_hash": "c8f5586c00209a2cdee4a4c135f0d832de4ac31282686bd2ca800f9bb94be8e0",
+      "selection_digest": "7dbb37f8c67a06771f8d8aa7af866f9cf738bd874e83b94e01c5aeedbd3df21d",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 179702
+    }
+  ],
+  "runtime": {
+    "openai": "3.50.0",
+    "python": "3.14.10",
+    "tiktoken": "0.14.0"
+  },
+  "schema": 1,
+  "settings": {
+    "alpha": 4.0,
+    "candidates": 10,
+    "command": "compare",
+    "completion_tokens": 2048,
+    "cycle_limit": 256,
+    "dollars_per_run": 1.5,
+    "goal": "min-area",
+    "input_usd_per_million": 2.5,
+    "iverilog": "iverilog",
+    "length": 16,
+    "lengths": [
+      32
+    ],
+    "live": true,
+    "max_artifact_mib": 128,
+    "max_log_mib": 16,
+    "methods": [
+      "single-agent",
+      "four-agent"
+    ],
+    "min_candidates": 6,
+    "model": "gpt-4o",
+    "model_timeout": 60,
+    "output_usd_per_million": 10.0,
+    "patience": 6,
+    "prompt": null,
+    "provider": "openai",
+    "random_cases": 100,
+    "repetitions": 1,
+    "response_format": "auto",
+    "seed": 50000,
+    "synthesis_flow": "bounded",
+    "synthesis_timeout": 300,
+    "target_area": null,
+    "target_latency": 4,
+    "tokens": 250000,
+    "tool_calls": 200,
+    "tool_timeout": 60,
+    "total_dollar_limit": 3.0,
+    "vvp": "vvp",
+    "wall_seconds": 300.0,
+    "yosys": "yosys"
+  },
+  "source_commit": "4fffc2c0408cfe6900c5b6d972159086e6e972e0",
+  "source_digest": "1a3618dad7b5d3adea99620be8aed9a33cee0abe1b7ea4961a1f32aab4917717",
+  "totals": {
+    "diagnosis_errors": 0,
+    "duplicates": 3,
+    "estimated_cost_usd": 1.0214400000000001,
+    "invalid_actions": 0,
+    "invalid_outputs": 0,
+    "overridden_stop_recommendations": 0,
+    "requests": 82,
+    "tokens": 363759
+  },
+  "verification": {
+    "audit_checks": "plan and source digests; source/template/measurement correspondence; best feasible selection replay; per-request token/cost sums; journal equality; unique response IDs; held-out report consistency",
+    "audit_script_sha256": "fabe8b11066bbe8ef66c81ad1a528e7b7bf856cc7af1ca866ff435f906b06dcf",
+    "audit_sha256": "91a9b3a408b8424896feca8ede54b1841ad2337b6534e92b2fd3de62b90de4dd",
+    "completed": 2,
+    "heldout_passed": 2,
+    "heldout_settings_verified": true,
+    "heldout_sha256": "63284db1ee1b2dc47e848bce55d9a7e75967590e80f06b297860b8f8dae277da",
+    "manifest_sha256": "ace0ebff552a7e04ebfab3b54f84d999644045a2d60b7e91f46793d9b608c7e6",
+    "original_heldout_digest_status": "verified",
+    "plan_sha256": "bd679982f0e10bcbc7ed866af2256f5859c5d291d1353b12f4c7410dbf72223a",
+    "planned": 2
+  }
+}

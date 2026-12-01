@@ -22,6 +22,13 @@ After adding explicit action choices and rejection feedback, a separate
 [six-run live validation](docs/experiments/2026-12-01-recovery-validation.md)
 passed all held-out selections. It is a compatibility check, not evidence that
 the change improves success rates.
+The subsequent [six-run action-schema check](docs/experiments/2026-12-01-action-schema-validation.md)
+at N=16, 32 and 64 had no rejected actions, but only four feasible held-out
+selections. Two runs stopped without meeting constraints. Those outcomes remain
+counted and motivated explicit cycle-feasible lane guidance for the agents.
+The separate [two-run guidance check](docs/experiments/2026-12-01-cycle-guidance-validation.md)
+passed both held-out selections, though models still made some proposals outside
+the suggested cycle limits. The controller continues to enforce all constraints.
 
 ## Setup
 

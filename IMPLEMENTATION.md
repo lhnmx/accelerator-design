@@ -583,6 +583,10 @@ as planning guidance. It does not predict cells, remove architectures from the
 search space, skip hardware evaluation, or change acceptance criteria. It addresses
 observed proposals that repeatedly chose five-cycle pipelined designs for a
 four-cycle ceiling. The earlier v3 prompt-size measurements do not quantify v4.
+The guidance was checked against all 195 existing exhaustive measurements at
+cycle ceilings 1, 2 and 4 (585 comparisons, all agreeing). This read-only check
+validates the arithmetic guidance against saved measurements; it is not a new
+hardware run or evidence that agents will choose better designs.
 
 Tests passed: 135 software methods with 87 subtests and 11 dashboard tests.
 Coverage includes source-equivalent parameters, retained request charges,
