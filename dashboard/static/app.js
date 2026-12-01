@@ -57,7 +57,7 @@ el("build-btn").addEventListener("click", async () => {
         goal: selectedGoal,
         method: el("engine-select").value,
         prompt: el("prompt-input").value.trim(),
-        length: 16,
+        length: Number(el("length-input").value),
         candidates: Number(el("limit-input").value),
         min_candidates: Number(el("minimum-input").value),
         patience: Number(el("patience-input").value),

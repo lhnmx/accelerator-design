@@ -74,6 +74,11 @@
 
     <section class="bg-white rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
       <div class="flex flex-wrap gap-3 items-end">
+        <label>Vector length<select id="length-input" class="block border rounded px-2 py-1 w-24">
+          <option value="16">N = 16</option>
+          <option value="32">N = 32</option>
+          <option value="64">N = 64</option>
+        </select></label>
         <label>Max attempts<input id="limit-input" type="number" min="1" max="1000" value="6" class="block border rounded px-2 py-1 w-24"></label>
         <label>Minimum distinct<input id="minimum-input" type="number" min="1" value="3" class="block border rounded px-2 py-1 w-24"></label>
         <label>Stall patience<input id="patience-input" type="number" min="1" value="3" class="block border rounded px-2 py-1 w-24"></label>

@@ -49,7 +49,8 @@ This will automatically open your default browser to `http://127.0.0.1:8080`.
 ## Iterative demo and session controls
 
 1. Start the server and select **Sweep · no API cost** for a local hardware demo.
-2. Choose the goal and set **Max attempts**, **Minimum distinct**, and **Stall patience**.
+2. Choose the goal and **Vector length** (16, 32 or 64), then set **Max attempts**,
+   **Minimum distinct**, and **Stall patience**.
    Numeric cycle/cell ceilings are enforced; free-text instructions are advisory.
 3. Click **Run**. The progress row shows iterations, distinct designs, and the
    stopping reason. Agent early-stop suggestions are overridden when the
@@ -59,7 +60,8 @@ This will automatically open your default browser to `http://127.0.0.1:8080`.
    Max attempts value as additional attempts; paused/budget-stopped sessions use
    their remaining attempts, or add attempts if the previous limit was exhausted.
    Partially finished attempts stay recorded and count toward the limit;
-   continuation starts the next attempt after revalidating the incumbent.
+   continuation starts the next attempt after revalidating the incumbent and
+   keeps the original vector length. The length selector applies to new runs.
    **Stop** terminates the session and cannot be replaced by a later Pause.
    Restarting the dashboard reconnects to its worker, including during startup.
    Multiple dashboard processes sharing a build directory cannot launch a
