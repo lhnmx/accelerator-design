@@ -6,7 +6,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
+from types import SimpleNamespace
 
 from test_pipeline import FakeEvaluator, SequenceMethod
 from accelerator_design.cli import main
@@ -18,6 +19,69 @@ from accelerator_design.agents.methods import SweepMethod
 
 
 class SessionTests(unittest.TestCase):
+    def test_slow_initialization_cannot_authorize_a_model_call_past_shared_deadline(self):
+        clock = [100.0]
+        def slow_evaluator(root, config, runner):
+            clock[0] += 241
+            evaluator = FakeEvaluator(root, config, runner)
+            evaluator.runner = runner
+            return evaluator
+        method = SequenceMethod([2])
+        method.response_format = 'json_object'
+        method.service = SimpleNamespace(timeout=60)
+        method.action = MagicMock(wraps=method.action)
+        with tempfile.TemporaryDirectory() as temp, \
+             patch('time.monotonic', side_effect=lambda: clock[0]), \
+             patch('accelerator_design.cli.Evaluator', side_effect=slow_evaluator), \
+             patch('accelerator_design.cli.AgentMethod', return_value=method), \
+             patch('sys.stdout', new=io.StringIO()):
+            main(['run', '--team', 'test', '--output', temp, '--run-id', 'slow',
+                '--method', 'four-agent', '--live', '--provider', 'openai', '--model', 'test',
+                '--dollars-per-run', '1', '--input-usd-per-million', '1', '--output-usd-per-million', '1',
+                '--wall-seconds', '300', '--candidates', '1'])
+            run = json.loads((Path(temp)/'test/slow/run.json').read_text())
+        method.action.assert_not_called()
+        self.assertEqual(run['status'], 'budget_stopped')
+        self.assertEqual(run['budget_stop']['code'], 'wall_time')
+        self.assertEqual(run['budget_stop']['wall_seconds_remaining'], 59)
+        self.assertEqual(run['wall_seconds'], 241)
+
+    def test_continuation_charges_initialization_in_each_segment(self):
+        clock = [100.0]
+        def slow_evaluator(root, config, runner):
+            clock[0] += 20
+            evaluator = FakeEvaluator(root, config, runner)
+            evaluator.runner = runner
+            return evaluator
+        def method_factory(*args, **kwargs):
+            method = SequenceMethod([2, 4])
+            method.response_format = 'json_object'
+            method.service = SimpleNamespace(timeout=60)
+            def interpret(state):
+                clock[0] += 10
+                return {'interpretation': 'offline'}
+            method.interpret = interpret
+            return method
+        with tempfile.TemporaryDirectory() as temp, \
+             patch('time.monotonic', side_effect=lambda: clock[0]), \
+             patch('accelerator_design.cli.Evaluator', side_effect=slow_evaluator), \
+             patch('accelerator_design.cli.AgentMethod', side_effect=method_factory), \
+             patch('sys.stdout', new=io.StringIO()):
+            main(['run', '--team', 'test', '--output', temp, '--run-id', 'one',
+                '--method', 'four-agent', '--live', '--provider', 'openai', '--model', 'test',
+                '--dollars-per-run', '1', '--input-usd-per-million', '1', '--output-usd-per-million', '1',
+                '--wall-seconds', '300', '--candidates', '1'])
+            parent = Path(temp)/'test/one/run.json'
+            original = parent.read_bytes()
+            clock[0] += 1000  # Time while paused/completed is not execution time.
+            main(['run', '--team', 'test', '--output', temp, '--resume', str(parent),
+                  '--run-id', 'two', '--candidates', '2'])
+            second = json.loads((Path(temp)/'test/two/run.json').read_text())
+            self.assertEqual(parent.read_bytes(), original)
+        self.assertEqual(json.loads(original)['wall_seconds'], 30)
+        # The duplicate proposal is skipped; only the new design takes 10 seconds.
+        self.assertEqual(second['wall_seconds'], 60)
+
     def test_evaluator_change_rejected_before_claiming_or_launching_child(self):
         from accelerator_design.tools.evaluator import evaluation_fingerprint
         with tempfile.TemporaryDirectory() as temp, patch('accelerator_design.cli.Evaluator', FakeEvaluator):

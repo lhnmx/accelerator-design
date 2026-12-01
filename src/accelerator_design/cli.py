@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import secrets
+import time
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -109,6 +110,7 @@ def validate_live(args, methods, model_runs):
 
 
 def execute_run(args, root, method, length, seed, previous=None):
+    started_monotonic = time.monotonic()
     goal = getattr(args, "goal", "min-latency")
     prompt = getattr(args, "prompt", None)
     target_latency = getattr(args, "target_latency", None)
@@ -136,7 +138,8 @@ def execute_run(args, root, method, length, seed, previous=None):
                                response_format=args.response_format)
     evaluator = Evaluator(root.parent / (root.name + "-tools"), evaluation_config(args, length, seed),
                           ToolRunner(args.wall_seconds, args.tool_calls))
-    controller = Controller(root, evaluator, strategy, config, tracker, previous)
+    controller = Controller(root, evaluator, strategy, config, tracker, previous,
+                            started_monotonic=started_monotonic)
     controller.data["cli_arguments"] = {k: str(v) if isinstance(v, Path) else v
                                         for k, v in vars(args).items() if k not in ("resume", "run_id", "resume_token_limit", "resume_dollar_limit")}
     controller.data["evaluation_settings"] = asdict(evaluator.config)

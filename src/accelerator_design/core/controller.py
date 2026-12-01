@@ -82,7 +82,8 @@ class RunConfig:
 
 
 class Controller:
-    def __init__(self, root, evaluator, method, config, tracker=None, previous=None):
+    def __init__(self, root, evaluator, method, config, tracker=None, previous=None, *, started_monotonic=None):
+        self.started_monotonic = time.monotonic() if started_monotonic is None else started_monotonic
         self.root = Path(root).resolve()
         # Every segment has its own directory; finalized parents remain immutable.
         self.root.mkdir(parents=True, exist_ok=False)
@@ -93,7 +94,7 @@ class Controller:
         self.tracker = tracker
         self.previous = previous
         self.previous_seconds = previous.get("wall_seconds", 0) if previous else 0
-        self.deadline = time.monotonic() + config.wall_seconds - self.previous_seconds
+        self.deadline = self.started_monotonic + config.wall_seconds - self.previous_seconds
         self.space = architecture_space(config.length)
         self.space_hash = digest([(p, digest(render(**p))) for p in self.space])
         self.space_ids = {digest(render(**p)) for p in self.space}
@@ -101,7 +102,8 @@ class Controller:
         if previous and previous["search_space"].get("space_hash") != self.space_hash:
             raise ValueError("Architecture space changed; start a new session")
         if hasattr(evaluator, "runner"):
-            evaluator.runner.deadline = min(evaluator.runner.deadline, self.deadline)
+            self.deadline = min(evaluator.runner.deadline, self.deadline)
+            evaluator.runner.deadline = self.deadline
         self.records = []
         self.cache = {}
         self.best = None
@@ -266,7 +268,6 @@ class Controller:
     def run(self):
         if self.data["status"] != "running":
             raise ValueError("This run is already frozen; create a fresh controller")
-        started = time.monotonic()
         reason = "candidate_limit"
         interrupted = False
         try:
@@ -530,7 +531,8 @@ class Controller:
                         self.data['status'] = 'run_failed'
                         reason = 'Invalid session control: ' + str(error)
                 self.data.update(termination_reason=reason, frozen_at=now(),
-                                 wall_seconds=self.previous_seconds + time.monotonic()-started)
+                                 wall_seconds=self.previous_seconds + time.monotonic()-self.started_monotonic,
+                                 wall_time_policy='includes-initialization-v2')
                 self.checkpoint()
                 self.data["selection_digest"] = digest(self.data)
                 write_json(self.root / "run.json", self.data)

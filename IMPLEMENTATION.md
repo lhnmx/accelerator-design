@@ -689,3 +689,21 @@ the original, Continue created a linked segment, and Stop terminated it. Parent
 bytes stayed unchanged and no API calls were made. Evidence:
 `build/dashboard-restart-validation/summary.json` and
 `build/continued-validation/dashboard-recovery-tests.xml`.
+
+## Cumulative setup time and shared deadlines (2026-12-01)
+
+Session timing now starts before strategy and evaluator initialization. Setup,
+baseline checks and controller construction consume the same wall allowance as
+model calls and hardware evaluation. The controller and tool runner share the
+earliest deadline; model admission cannot accidentally use a later clock.
+Continuation adds each segment's complete execution time to the saved total,
+while time spent waiting between segments remains excluded. Older recorded
+durations are preserved; new segments record `includes-initialization-v2`.
+
+Validation: 165 software methods and 97 subtests passed. Deterministic regression
+tests reproduced the previous omission, verified that 241 seconds of setup in a
+300-second session prevents a new 60-second model call, and checked cumulative
+setup time across continuation with a long idle interval. Two real CLI sweep
+segments completed and retained their linked history. No paid calls were needed
+for this fix. Evidence: `build/continued-validation/session-wall-tests.xml` and
+`build/wall-validation/{first,second}/run.json`.
