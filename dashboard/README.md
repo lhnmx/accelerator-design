@@ -8,7 +8,7 @@ A local dashboard for running and inspecting the 4-Agent Accelerator Design syst
   - 🎯 **Orchestrator**: Strategy, action (`explore` / `repair` / `stop`), parent candidate, and rationale.
   - 📐 **Designer**: MAC lane proposal, architectural hypothesis.
   - 🧪 **Tester**: Directed test cases, pre-evaluation diagnosis, and failure/repair analysis.
-  - ⚡ **Evaluator**: Hardware simulation latency (cycles), synthesized gate counts (Yosys), pass/fail status.
+- ⚡ **Evaluator**: Hardware simulation latency (cycles), synthesized generic cell counts (Yosys), pass/fail status.
   - 📊 **Benchmarker**: Latency speedup interpretation and metric tracking against the baseline and resource cap.
 - **Hardware Performance Tracking**:
   - Live table of candidate attempts (lanes, cycles, cell counts, cap status, incumbent selection).
@@ -29,10 +29,10 @@ Launch the dashboard server from the repository root:
 uv run python dashboard/server.py
 ```
 
-Or using standard Python:
+Or using the Python environment created by `uv sync`:
 
 ```sh
-python3 dashboard/server.py
+.venv/bin/python dashboard/server.py
 ```
 
 This will automatically open your default browser to `http://127.0.0.1:8080`.
@@ -55,6 +55,14 @@ metrics. Selecting or refreshing a report only reads saved artifacts; it does
 not launch model requests or hardware evaluation. Partial evidence, legacy
 verification gaps and invalid artifacts remain explicit. The page URL preserves
 the selected experiment for reopening or sharing locally.
+
+The selector separates **Local evidence** from **Published summaries**. Published
+summaries come from the committed `docs/experiments/*.json` reports and work on a
+fresh checkout without any `build/` files or API key. Their banner explicitly says
+that raw experiment artifacts have not been reverified by the view. Local
+comparisons retain their manifest, outcome and settings checks. To open the
+published cycle comparison directly, visit
+`http://127.0.0.1:8080/comparisons.html?experiment=2026-12-01-min-cycles&source=published`.
 
 1. Start the server and select **Sweep · no API cost** for a local hardware demo.
 2. Choose the goal and **Vector length** (16, 32 or 64), then set **Max attempts**,

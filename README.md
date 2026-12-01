@@ -43,6 +43,9 @@ Verilog. **Pause** stops at an operation boundary; **Continue** creates a linked
 segment with the incumbent, history and cumulative usage; **Stop** is terminal.
 Use **Compare methods** to inspect frozen experiment summaries and costs across
 methods. Viewing a report makes no model requests.
+The **Published summaries** group works immediately after pulling the repository;
+**Local evidence** lists experiments generated on that machine. Published summaries
+are labeled separately because their raw ignored build artifacts are not included.
 
 For **4-Agent AI** or **Single Agent**, configure `OPENAI_API_KEY` in the server
 environment and enter the model, token/dollar limits and price estimates.

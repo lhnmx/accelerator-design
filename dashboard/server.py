@@ -22,6 +22,7 @@ import webbrowser
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 REPO_ROOT = Path(__file__).resolve().parent.parent
+PUBLISHED_DIR = REPO_ROOT / 'docs' / 'experiments'
 sys.path.insert(0, str(REPO_ROOT / "src"))
 from accelerator_design.core.records import CandidateStore, write_json
 from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit
@@ -124,6 +125,41 @@ def find_comparisons(build_dir):
         except (ValueError, OSError):
             continue
     return sorted(comparisons, key=lambda item: item['mtime'], reverse=True)
+
+
+def published_comparisons():
+    """Committed summaries are available without the ignored raw build artifacts."""
+    root = PUBLISHED_DIR.resolve()
+    return {p.stem: p for p in sorted(root.glob('*.json'), reverse=True)
+            if p.is_file() and p.resolve().parent == root}
+
+
+def published_summary(path):
+    """Adapt the portable report format; never claim a fresh raw-evidence audit."""
+    data = json.loads(path.read_text())
+    if data['schema'] != 1:
+        raise ValueError('Unsupported published report schema')
+    groups = data.get('goals', [data])
+    rows = [row for group in groups for row in group['rows']]
+    statuses = {}
+    for row in rows:
+        for status, count in row['run_statuses'].items():
+            statuses[status] = statuses.get(status, 0) + count
+    identities = [group['reported_model_identity'] for group in groups]
+    ids = sorted({name for identity in identities for name in identity['reported_model_ids']})
+    identity_status = ('verified' if len(ids) == 1 and all(i['status'] == 'verified' for i in identities)
+                       else 'mixed' if len(ids) > 1 else 'unavailable')
+    return {'evidence_source': 'published_summary', 'source_commit': data['source_commit'],
+            'rows': rows, 'complete_heldout': None,
+            'reported_model_identity': {'status': identity_status, 'reported_model_ids': ids},
+            'totals': {'scheduled': sum(r['scheduled'] for r in rows),
+                       'heldout_valid': sum(r['heldout_valid'] for r in rows),
+                       'run_statuses': statuses, 'accounted_tokens': data['totals']['tokens'],
+                       'estimated_cost_usd': data['totals']['estimated_cost_usd'],
+                       'requests': data['totals']['requests']},
+            'interpretation': 'Published results from commit ' + data['source_commit'] +
+                             '. These descriptive comparisons do not establish general superiority. '
+                             'Generic cells and logic-depth scores are not physical area or timing.'}
 
 
 def record_worker_exit(run_path, returncode):
@@ -420,6 +456,20 @@ def create_handler(build_dir: Path):
                 return self.send_json({'comparisons': [
                     {key: value for key, value in item.items() if key != 'path'}
                     for item in find_comparisons(build_dir)]})
+
+            if path == '/api/published-comparisons':
+                return self.send_json({'comparisons': [
+                    {'comparison_id': identity} for identity in published_comparisons()]})
+
+            if path == '/api/published-comparison':
+                identity = urllib.parse.parse_qs(parsed.query).get('id', [None])[0]
+                target = published_comparisons().get(identity)
+                if target is None:
+                    return self.send_json({'error': 'Published comparison not found'}, 404)
+                try:
+                    return self.send_json(dict(published_summary(target), comparison_id=identity))
+                except (ValueError, OSError, KeyError, TypeError) as error:
+                    return self.send_json({'error': 'Cannot read published comparison: ' + str(error)}, 422)
 
             if path == '/api/comparison':
                 identity = urllib.parse.parse_qs(parsed.query).get('id', [None])[0]

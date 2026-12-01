@@ -103,3 +103,51 @@ class ComparisonDashboardTests(unittest.TestCase):
         self.assertEqual(status, 422)
         self.assertIn('Cannot verify comparison', report['error'])
         self.assertNotIn('rows', report)
+
+    def test_published_results_work_without_build_artifacts_or_reverification(self):
+        status, listing = self.request('/api/published-comparisons')
+        self.assertEqual(status, 200)
+        identity = '2026-12-01-min-cycles'
+        self.assertIn({'comparison_id': identity}, listing['comparisons'])
+        with patch.object(server, 'summarize') as verify, patch.object(server.subprocess, 'run') as execute:
+            status, report = self.request('/api/published-comparison?id=' + identity)
+        self.assertEqual(status, 200)
+        self.assertEqual(report['evidence_source'], 'published_summary')
+        self.assertIsNone(report['complete_heldout'])
+        self.assertNotIn('heldout_integrity', report)
+        self.assertNotIn('heldout_settings_verified', report)
+        self.assertEqual(report['totals']['scheduled'], 45)
+        self.assertEqual(report['totals']['heldout_valid'], 45)
+        self.assertEqual(report['totals']['accounted_tokens'], 3830905)
+        self.assertAlmostEqual(report['totals']['estimated_cost_usd'], 11.2541875)
+        self.assertEqual(report['totals']['run_statuses'], {'completed': 45})
+        self.assertEqual(list(self.root.iterdir()), [])
+        verify.assert_not_called(); execute.assert_not_called()
+
+    def test_published_lookup_rejects_paths_symlinks_and_unsupported_schema(self):
+        published = self.root/'published'; published.mkdir()
+        (published/'bad.json').write_text('{"schema":999}')
+        outside = self.root/'outside.json'; outside.write_text('{"private":"not a report"}')
+        (published/'escape.json').symlink_to(outside)
+        with patch.object(server, 'PUBLISHED_DIR', published):
+            self.assertEqual(self.request('/api/published-comparison?id=..%2Foutside')[0], 404)
+            self.assertEqual(self.request('/api/published-comparison?id=escape')[0], 404)
+            self.assertEqual(self.request('/api/published-comparison?id=bad')[0], 422)
+            self.assertEqual(self.request('/api/published-comparisons')[1], {
+                'comparisons': [{'comparison_id': 'bad'}]})
+
+    def test_published_goal_groups_preserve_failed_run_denominator(self):
+        published = self.root/'published'; published.mkdir()
+        row = {'scheduled':3, 'heldout_valid':2, 'run_statuses':{'completed':2, 'run_failed':1}}
+        identity = {'status':'verified', 'reported_model_ids':['snapshot']}
+        write_json(published/'goals.json', {'schema':1, 'source_commit':'fixture',
+            'goals':[{'rows':[row], 'reported_model_identity':identity}]*2,
+            'totals':{'tokens':1000, 'estimated_cost_usd':0.5, 'requests':10}})
+        with patch.object(server, 'PUBLISHED_DIR', published):
+            status, report = self.request('/api/published-comparison?id=goals')
+        self.assertEqual(status, 200)
+        self.assertEqual(report['totals']['scheduled'], 6)
+        self.assertEqual(report['totals']['heldout_valid'], 4)
+        self.assertEqual(report['totals']['run_statuses'], {'completed':4,'run_failed':2})
+        self.assertEqual(report['totals']['estimated_cost_usd'], 0.5)
+        self.assertEqual(len(report['rows']), 2)

@@ -10,7 +10,7 @@
   }
   function rows(report) {
     const order={'sweep':0,'single-agent':1,'four-agent':2,'scripted':3};
-    return [...(report.rows || [])].sort((a,b)=>a.length-b.length || (order[a.method]??9)-(order[b.method]??9)).map(row=>({
+    return [...(report.rows || [])].sort((a,b)=>String(a.goal??'').localeCompare(String(b.goal??'')) || a.length-b.length || (order[a.method]??9)-(order[b.method]??9)).map(row=>({
       method:methodNames[row.method] || row.method,length:row.length,
       goal:goalNames[row.goal] || row.goal,valid:`${row.heldout_valid} / ${row.scheduled}`,
       objective:stats(row.objective),cycles:stats(row.latency),cells:stats(row.resources),
@@ -25,6 +25,16 @@
     if (identity?.status === 'mixed') return `Mixed reported models: ${ids}`;
     return `Reported model identity unavailable${ids ? ' (known: '+ids+')' : ''}`;
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={rows,stats,model};
-  else root.ComparisonView={rows,stats,model};
+  function evidence(report) {
+    if (report.evidence_source === 'published_summary') return {
+      complete:false, completion:'Published summary · included with the repository',
+      integrity:'Raw experiment artifacts have not been reverified by this view.',
+      settings:'Counts and measurements are taken from the committed report.'};
+    return {complete:report.complete_heldout,
+      completion:report.complete_heldout ? 'Held-out evaluation complete' : 'Partial held-out evaluation · all scheduled runs remain counted',
+      integrity:report.heldout_integrity === 'verified' ? 'Saved outcome digest verified.' : 'Legacy outcomes have no original content digest.',
+      settings:report.heldout_settings_verified ? 'Measured test settings verified for passing outcomes.' : 'Complete measured test-setting verification is unavailable.'};
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports={rows,stats,model,evidence};
+  else root.ComparisonView={rows,stats,model,evidence};
 })(typeof window !== 'undefined' ? window : globalThis);

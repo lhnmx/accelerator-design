@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {rows,stats,model}=require('../../dashboard/static/comparison-view.js');
+const {rows,stats,model,evidence}=require('../../dashboard/static/comparison-view.js');
 test('missing results stay unavailable while zero API cost stays zero',()=>{
   assert.equal(stats(null),'—');
   assert.equal(stats({median:null}),'—');
@@ -25,4 +25,21 @@ test('missing or mixed model evidence is never labeled verified',()=>{
   assert.match(model({status:'mixed',reported_model_ids:['one','two']}),/Mixed reported models/);
   assert.match(model({status:'unavailable',reported_model_ids:[]}),/unavailable/);
   assert.equal(model({status:'not_applicable'}),'No model requests recorded');
+});
+test('published summaries never claim local raw-evidence verification',()=>{
+  const published=evidence({evidence_source:'published_summary',complete_heldout:true,
+    heldout_integrity:'verified',heldout_settings_verified:true});
+  assert.equal(published.complete,false);
+  assert.match(published.completion,/Published summary/);
+  assert.match(published.integrity,/not been reverified/);
+  assert.match(published.settings,/committed report/);
+  const local=evidence({complete_heldout:true,heldout_integrity:'verified',heldout_settings_verified:true});
+  assert.equal(local.complete,true);assert.match(local.integrity,/digest verified/);
+});
+test('separate goals stay grouped before workload and method',()=>{
+  const report={rows:[{goal:'min-delay',length:16,method:'sweep'},
+    {goal:'min-area',length:16,method:'four-agent'},
+    {goal:'min-area',length:16,method:'sweep'}]};
+  assert.deepEqual(rows(report).map(r=>[r.goal,r.method]),[
+    ['Minimum cells','Sweep'],['Minimum cells','Four-agent'],['Minimum cycles × depth','Sweep']]);
 });
