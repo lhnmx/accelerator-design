@@ -237,11 +237,22 @@ class LLMService:
         self.model = model or settings.openai_model
         self.client_factory = client_factory
         self.timeout = timeout
+        self._client = None
+        self._closed = False
         if not self.model:
             raise ValueError("Select a model explicitly")
 
+    def close(self):
+        """Release this service's client; subsequent requests are disallowed."""
+        if not self._closed:
+            self._closed = True
+            if self._client is not None:
+                self._client.close()
+
     def complete(self, role, messages: list[Mapping[str, str]], temperature=0.2,
                  max_completion_tokens=2048, json_mode=False, response_schema=None):
+        if self._closed:
+            raise RuntimeError('LLM service is closed')
         if not messages or any(set(m) != {"role", "content"} or
                                not all(isinstance(v, str) for v in m.values()) for m in messages):
             raise ValueError("Only text role/content messages are supported")
@@ -259,7 +270,9 @@ class LLMService:
                                            max_completion_tokens, estimation=estimation)
         # Reserve before constructing a client: denied requests are entirely local.
         try:
-            client = self.client_factory() if self.client_factory else get_openai_client(self.timeout)
+            if self._client is None:
+                self._client = self.client_factory() if self.client_factory else get_openai_client(self.timeout)
+            client = self._client
         except Exception:
             self.tracker.release_unsent(reservation)  # No transport was attempted.
             raise

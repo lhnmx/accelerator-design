@@ -748,3 +748,21 @@ rewrite a finalized file. Existing concurrent Pause/Stop tests still pass. A rea
 CLI hardware sweep completed with a valid final digest and zero API spending.
 Evidence: `build/continued-validation/atomic-finalization-tests.xml` and
 `build/finalization-validation/atomic-final/run.json`.
+
+## SDK transport and client lifecycle (2026-12-01)
+
+Each run now lazily creates one SDK client after its first admitted reservation,
+reuses it across roles, and closes it on success, failure or interruption. Each
+request still carries the current timeout and its own persisted reservation.
+Closing a service prevents further requests without charging another reservation.
+There is no retry or model fallback change.
+
+Validation uses the installed OpenAI SDK with an in-memory HTTP transport and a
+dummy credential, so it makes no provider calls. Tests cover strict-schema request
+serialization, response/model identity, 429/500/503 responses, connection failures,
+timeouts, empty choices, truncated role output, per-request timeout changes, and
+client closure after complete and failed CLI loops. Retryable responses produced
+exactly one transport attempt; unknown usage remained reserved and blocked further
+calls, while malformed paid-response simulations retained reported usage.
+All 182 software methods with 104 subtests and 13 dashboard tests passed.
+Evidence: `build/continued-validation/sdk-transport-tests.xml`.

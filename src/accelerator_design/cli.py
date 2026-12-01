@@ -124,6 +124,7 @@ def execute_run(args, root, method, length, seed, previous=None, *, expected_imp
                        target_latency=target_latency, target_area=target_area,
                        min_candidates=args.min_candidates, patience=args.patience)
     tracker = None
+    service = None
     if method == "sweep":
         strategy = SweepMethod(length, seed)
     elif method == "scripted":
@@ -155,7 +156,11 @@ def execute_run(args, root, method, length, seed, previous=None, *, expected_imp
         "sdk_retries": 0, "model_timeout": args.model_timeout,
         "response_format": strategy.response_format, "context_policy": "compact-distinct-architecture-v2",
         "token_reservation_policy": "tiktoken15pct128-schema-bytes-v2"}
-    return controller.run()
+    try:
+        return controller.run()
+    finally:
+        if service is not None:
+            service.close()
 
 
 def main(argv=None):
