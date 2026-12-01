@@ -97,6 +97,7 @@ class Controller:
         self.space = architecture_space(config.length)
         self.space_hash = digest([(p, digest(render(**p))) for p in self.space])
         self.space_ids = {digest(render(**p)) for p in self.space}
+        self.space_by_id = {digest(render(**p)): p for p in self.space}
         if previous and previous["search_space"].get("space_hash") != self.space_hash:
             raise ValueError("Architecture space changed; start a new session")
         if hasattr(evaluator, "runner"):
@@ -109,7 +110,8 @@ class Controller:
                      "config": asdict(config), "config_hash": digest(asdict(config)),
                      "search_space": {"type": "trusted_architecture_template", "lanes": legal_lanes(config.length),
                                       "template_hash": digest(render(1)), "space_hash": self.space_hash,
-                                      "unique_designs": len(self.space), "coverage": "budgeted shared-space search"},
+                                      "unique_designs": len(self.space), "coverage": "budgeted shared-space search",
+                                      "proposal_policy": "agents-skip-evaluated-rtl-v1"},
                      "status": "running", "attempts": self.records, "baseline": None,
                      "selected": None, "termination_reason": None}
 
@@ -226,6 +228,8 @@ class Controller:
         return operation(state)
 
     def state(self):
+        evaluated = {a['candidate_hash'] for a in self.records if a.get('result')}
+        evaluated.add(digest(render(1)))
         return {"length": self.config.length, "best_hash": self.best["candidate_hash"],
                 "best": self.best, "resource_cap": self.cap,
                 "goal": self.config.goal,
@@ -237,7 +241,8 @@ class Controller:
                 "recent_attempts": self.records[-8:],
                 "stop_policy": {"minimum_distinct": self.minimum_distinct(),
                                 "patience": self.config.patience, "allowed_reason": self.stopping_reason()},
-                "tested_architectures": [a.get("proposal") for a in self.records if a.get("proposal")]}
+                "tested_architectures": [a.get("proposal") for a in self.records if a.get("proposal")],
+                "untested_architectures": [p for identity, p in self.space_by_id.items() if identity not in evaluated]}
 
     def evaluate(self, source, supplemental):
         self.control_boundary()
@@ -379,6 +384,21 @@ class Controller:
                     )
                     candidate = self.store.create(source)
                     attempt.update(candidate_hash=candidate, proposal=proposal)
+                    if self.config.method in ("four-agent", "single-agent"):
+                        prior = next((a for a in reversed(self.records[:-1])
+                                      if a.get('candidate_hash') == candidate and a.get('result')), None)
+                        baseline_repeat = candidate == self.data['baseline']['candidate_hash']
+                        if baseline_repeat or prior is not None:
+                            previous_number = 'baseline' if baseline_repeat else prior['number']
+                            attempt.update(status='duplicate_proposal', duplicate_of=previous_number,
+                                selected=False, feasible=False,
+                                feedback={'kind': 'duplicate_proposal', 'previous_attempt': previous_number,
+                                          'evaluation': self.data['baseline'] if baseline_repeat else prior['result'],
+                                          'recommendation': 'Choose a row from untested_architectures. '
+                                              'These parameters generate RTL that was already evaluated; '
+                                              'changing only equivalent parameters cannot repair it.'})
+                            self.checkpoint()
+                            continue
                     self.set_phase("tester", f"Attempt {attempt['number']}: generating test vectors")
                     testing = self.guarded_call(self.method.tests, dict(context, candidate_hash=candidate,
                                                                        candidate_source=source, candidate_architecture=proposal))

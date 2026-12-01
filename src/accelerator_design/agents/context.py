@@ -13,7 +13,7 @@ METRIC_KEYS = ('candidate_hash', 'config_hash', 'supplemental_hash', 'status',
                'arithmetic_cases', 'cell_types', 'error', 'cached')
 ARCHITECTURE_KEYS = ('lanes', 'topology', 'pipelined', 'storage_mode', 'adder_type')
 ATTEMPT_KEYS = ('number', 'candidate_hash', 'parent_hash', 'action', 'proposal',
-                'feasible', 'selected', 'repairable', 'status', 'error', 'result', 'feedback')
+                'feasible', 'selected', 'repairable', 'status', 'error', 'result', 'feedback', 'duplicate_of')
 
 
 def compact(value, key=None):
@@ -69,6 +69,14 @@ def role_payload(role, payload):
     by the real simulator. Tester inputs still go through the fixed reference.
     """
     data = compact(payload)
+    untested = data.pop('untested_architectures', None)
+    if untested is not None and role in ('orchestrator', 'designer'):
+        data['untested_architectures'] = {
+            'columns': list(ARCHITECTURE_KEYS),
+            'rows': [[p[k] for k in ARCHITECTURE_KEYS] for p in untested],
+            'meaning': 'Each row generates distinct, unevaluated RTL. Select one complete row. '
+                       'Different parameter combinations can generate identical RTL.',
+        }
     for field in ('parent_source', 'candidate_source'):
         data.pop(field, None)
     if role in ('designer', 'tester'):

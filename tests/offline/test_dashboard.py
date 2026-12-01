@@ -112,6 +112,7 @@ class DashboardTests(unittest.TestCase):
                 self.assertIn('--target-latency', args)
                 self.assertNotIn('--live', args)
                 self.assertIn(data['run_id'], args)
+                self.assertEqual(process.call_args.kwargs['stdin'], server.subprocess.DEVNULL)
 
     def test_paid_mode_requires_explicit_prices(self):
         with patch.dict(server.os.environ, {'OPENAI_API_KEY': 'test-only'}):

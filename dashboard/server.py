@@ -229,7 +229,8 @@ def create_handler(build_dir: Path):
                     def run_proc():
                         try:
                             env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "src"))
-                            proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True)
+                            proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env,
+                                                  stdin=subprocess.DEVNULL, capture_output=True, text=True)
                             data = get_run_details(run_path) or {}
                             with ACTIVE_LOCK:
                                 ACTIVE_STATUS.update(running=False,

@@ -9,6 +9,10 @@ test('unfinished historical attempts do not look active or measured',()=>{
  assert.equal(attemptStatus({status:'running'},{}),'Pending');
  assert.equal(attemptStatus({status:'completed'},{status:'invalid_proposal_or_role_output'}),'invalid_proposal_or_role_output');
 });
+test('a skipped repeat is not presented as an interrupted evaluation',()=>{
+ assert.equal(attemptStatus({status:'completed'},{status:'duplicate_proposal',duplicate_of:1}),
+  'Repeated design · skipped');
+});
 test('final winner is not the first historical improvement',()=>{
  const run={baseline:{candidate_hash:'base'},selected:{candidate_hash:'winner'},attempts:[
   {candidate_hash:'old',selected:true,result:{status:'pass'}},

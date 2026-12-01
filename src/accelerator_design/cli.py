@@ -145,7 +145,7 @@ def execute_run(args, root, method, length, seed, previous=None):
         "dollars": args.dollars_per_run, "pricing_per_million": list(tracker.pricing),
         "completion_tokens": args.completion_tokens, "temperature": 0.2,
         "sdk_retries": 0, "model_timeout": args.model_timeout,
-        "response_format": strategy.response_format, "context_policy": "compact-architecture-v1",
+        "response_format": strategy.response_format, "context_policy": "compact-distinct-architecture-v2",
         "token_reservation_policy": "tiktoken15pct128-schema-bytes-v2"}
     return controller.run()
 

@@ -19,6 +19,7 @@
       error:['run_failed','setup_failed','infrastructure_failed'].includes(run.status) ? run.termination_reason : null};
   }
   function attemptStatus(run, attempt) {
+    if (attempt.status === 'duplicate_proposal') return 'Repeated design · skipped';
     if (attempt.result?.status === 'pass') return attempt.feasible ? 'Feasible' : 'Outside constraints';
     return attempt.result?.status || attempt.status || (run.status === 'running' ? 'Pending' : 'Interrupted before evaluation');
   }

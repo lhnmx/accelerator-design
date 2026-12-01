@@ -529,3 +529,48 @@ Evidence is under `build/continued-validation/`: `continuation-preflight-tests.x
 `continuation-hardware-tests.xml`, and `continuation-preflight-summary.json`.
 The browser check used a temporary server on port 8081, then stopped it. Existing
 dashboard processes load this server-side update when restarted.
+
+## Distinct RTL exploration (2026-12-01)
+
+An audit of the earlier strict-schema pilot found 10 repeated RTL proposals
+among 35 single-agent attempts. Different template parameter combinations can
+generate the same source, so comparing the parameter dictionaries alone misses
+some repeats.
+
+Agent search now receives a compact table of remaining distinct RTL choices.
+The controller detects repeats by generated source hash before requesting tester
+vectors or running hardware tools. Previously evaluated designs, including the
+baseline and unchanged failed designs, are skipped. Their orchestrator/designer
+usage and attempt charge remain counted. Unevaluated proposals whose tester
+output failed may still be retried. Continuations retain the evaluated set.
+The search policy and context policy are versioned in saved run metadata.
+
+Tests passed: 135 software methods with 87 subtests and 11 dashboard tests.
+Coverage includes source-equivalent parameters, retained request charges,
+skipped downstream calls, repair routing, failed tester retries, continuation,
+and the dashboard's explicit `Repeated design · skipped` label.
+
+Two new live N=32 pilots used GPT-4o, ten allowed attempts, a six-design minimum,
+six-design stagnation patience, 250,000 tokens, and a $1.50 cap each:
+
+| Method | Attempts | Distinct evaluated | Repeats skipped | Selected cycles | Generic cells | Estimated cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single agent | 10 | 9 | 1 | 4 | 7,826 | $0.41815 |
+| Four agents | 9 | 9 | 0 | 4 | 7,228 | $0.31439 |
+
+The four-agent pilot ended under the configured stagnation rule. Both selections
+passed a fresh common held-out suite after selection freeze. There were no
+invalid outputs or unknown-usage reservations. Total incremental estimate:
+$0.73254 across 78 requests and 251,634 reported tokens, at $2.50/M input and
+$10/M output. These are pipeline checks, not evidence of statistical superiority
+or a controlled before/after cost comparison.
+
+Evidence: `build/distinct-search-validation/{live-audit,summary,heldout}.json`,
+`build/continued-validation/distinct-search-tests.xml`, and the source runs
+`build/live-run/run-96865822b535` and `build/live-run/run-aab2818e8d83`.
+
+The original dashboard process failed to initialize a child Python process
+before making a model request. Child runs now receive explicit null standard
+input. The updated dashboard was relaunched on port 8080; both paid launches
+and browser display checks succeeded, and the temporary port-8081 server was
+stopped. The browser shows the completed four-agent pilot.
