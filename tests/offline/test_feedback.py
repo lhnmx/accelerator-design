@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import MagicMock, patch
@@ -57,39 +58,75 @@ class FeedbackTests(unittest.TestCase):
             verify_run(run)
 
     def test_tool_failures_and_budget_exhaustion_have_distinct_statuses(self):
-        for status, expected in (("infrastructure_error", "infrastructure_failed"),
+        failures = (("infrastructure_error", "infrastructure_failed"),
                                  ("artifact_limit", "infrastructure_failed"),
                                  ("log_limit", "infrastructure_failed"),
                                  ("wall_timeout", "budget_stopped"),
-                                 ("tool_budget", "budget_stopped")):
-            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                                 ("tool_budget", "budget_stopped"))
+        for goal, (status, expected) in product(
+                ("min-latency", "min-area", "min-delay", "balanced"), failures):
+            with self.subTest(goal=goal, status=status), tempfile.TemporaryDirectory() as tmp:
                 evaluator = FakeEvaluator()
-                evaluator.behavior[2] = {"status": status, "error": "injected"}
-                method = SequenceMethod([2])
-                method.diagnose = MagicMock()
-                method.interpret = MagicMock()
+                evaluator.behavior[1] = {"effective_delay": 100}
+                evaluator.behavior[2] = {"status": status, "error": "injected",
+                                         "latency": None, "resources": None}
+                method = SequenceMethod([2, 4])
+                method.diagnose = MagicMock(return_value={"diagnosis": "failure", "recommendation": "repair"})
+                method.interpret = MagicMock(return_value={"interpretation": "checked"})
                 run = Controller(Path(tmp)/"run", evaluator, method,
-                                 RunConfig("test", candidate_limit=1)).run()
+                                 RunConfig("test", goal=goal, target_latency=16, candidate_limit=2)).run()
                 self.assertEqual(run["status"], expected)
                 self.assertEqual(run["termination_reason"], status)
                 self.assertEqual(run["selected"]["latency"], 16)
                 self.assertFalse(run["attempts"][0]["repairable"])
+                self.assertEqual(len(run["attempts"]), 1)
+                self.assertNotIn("error", run["attempts"][0])
                 method.diagnose.assert_not_called()
                 method.interpret.assert_not_called()
                 verify_run(run)
 
+    def test_missing_measurements_allow_design_failure_diagnosis_and_repair(self):
+        for goal in ("min-latency", "min-area", "min-delay", "balanced"):
+            with self.subTest(goal=goal), tempfile.TemporaryDirectory() as tmp:
+                evaluator = FakeEvaluator()
+                evaluator.behavior[1] = {"effective_delay": 100}
+                evaluator.behavior[8] = {"status": "simulate_failed", "latency": None,
+                                         "resources": None, "error": "incorrect result"}
+                evaluator.behavior[2] = {"effective_delay": 50}
+                method = SequenceMethod([8, 2], ["explore", "repair"])
+                method.diagnose = MagicMock(return_value={"diagnosis": "wrong output", "recommendation": "repair"})
+                method.interpret = MagicMock(return_value={"interpretation": "checked"})
+                run = Controller(Path(tmp)/"run", evaluator, method,
+                                 RunConfig("test", goal=goal, target_latency=16, candidate_limit=2)).run()
+                self.assertEqual(run["status"], "completed")
+                self.assertEqual(len(run["attempts"]), 2)
+                self.assertTrue(run["attempts"][0]["repairable"])
+                self.assertNotIn("error", run["attempts"][0])
+                self.assertEqual(run["attempts"][1]["parent_hash"], digest(render(8)))
+                method.diagnose.assert_called_once()
+                method.interpret.assert_called_once()
+                verify_run(run)
+
     def test_invalid_evidence_stops_without_model_diagnosis(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            evaluator = FakeEvaluator()
-            evaluator.behavior[8] = {"candidate_hash": "0"*64}
-            method = SequenceMethod([8])
-            method.diagnose = MagicMock()
-            run = Controller(Path(tmp)/"run", evaluator, method,
-                             RunConfig("test", candidate_limit=1)).run()
-            self.assertEqual(run["status"], "infrastructure_failed")
-            self.assertEqual(run["termination_reason"], "invalid_evaluation_evidence")
-            self.assertFalse(run["attempts"][0]["repairable"])
-            method.diagnose.assert_not_called()
+        invalid = ({"candidate_hash": "0"*64}, {"resources": None}, {"latency": None})
+        for goal, evidence in product(("min-latency", "min-area", "min-delay", "balanced"), invalid):
+            with self.subTest(goal=goal, evidence=evidence), tempfile.TemporaryDirectory() as tmp:
+                evaluator = FakeEvaluator()
+                evaluator.behavior[1] = {"effective_delay": 100}
+                evaluator.behavior[8] = evidence
+                method = SequenceMethod([8, 2])
+                method.diagnose = MagicMock(return_value={"diagnosis": "failure", "recommendation": "repair"})
+                method.interpret = MagicMock(return_value={"interpretation": "checked"})
+                run = Controller(Path(tmp)/"run", evaluator, method,
+                                 RunConfig("test", goal=goal, candidate_limit=2)).run()
+                self.assertEqual(run["status"], "infrastructure_failed")
+                self.assertEqual(run["termination_reason"], "invalid_evaluation_evidence")
+                self.assertEqual(len(run["attempts"]), 1)
+                self.assertFalse(run["attempts"][0]["repairable"])
+                self.assertNotIn("error", run["attempts"][0])
+                method.diagnose.assert_not_called()
+                method.interpret.assert_not_called()
+                verify_run(run)
 
     def test_malformed_diagnosis_preserves_failure_and_allows_repair(self):
         with tempfile.TemporaryDirectory() as tmp:

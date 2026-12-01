@@ -466,3 +466,23 @@ The verification session accounted for 807 unique paid request records and
 Its estimated incremental API cost was $5.5925025 at the configured rates.
 `build/hour-test/verification-summary.json` deduplicates cumulative continuation
 records and excludes spending before the verification session began.
+
+## Missing-measurement failure handling (2026-12-01)
+
+Balanced scoring and Min Area latency checks previously attempted arithmetic on
+missing measurements before classifying an evaluator failure. This could label
+a tool-budget stop as malformed agent output, continue spending on another
+attempt, or prevent diagnosis and repair of an actual simulation failure.
+
+The controller now handles terminal tool failures and invalid passing evidence
+before scoring. Only feasible measured results enter goal-specific comparisons.
+Design failures still reach diagnosis and repair, and the verified incumbent is
+preserved on infrastructure and budget stops.
+
+Validation: 123 software test methods and 74 subtests passed. Regression cases
+cover all four goals with five terminal failure types, invalid evidence, and
+missing-measurement repair. Four real Icarus/Yosys runs each exhausted a six-call
+tool budget after validating the baseline and stopped at the first candidate,
+with the baseline retained. These checks made no paid model requests. Evidence:
+`build/continued-validation/failure-handling-tests.xml` and
+`build/continued-validation/hardware-failure-summary.json`.

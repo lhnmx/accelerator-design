@@ -388,10 +388,37 @@ class Controller:
                     result = self.evaluate(source, cases)
                     attempt["result"] = result
                     eligible = self.eligible(result, candidate, cases)
+                    attempt.update(feasible=False, selected=False)
+                    # Infrastructure and global budget failures cannot be repaired
+                    # by changing RTL. Stop before spending tokens on diagnosis.
+                    terminal_statuses = {"infrastructure_error": "infrastructure_failed",
+                                         "artifact_limit": "infrastructure_failed",
+                                         "log_limit": "infrastructure_failed",
+                                         "wall_timeout": "budget_stopped",
+                                         "tool_budget": "budget_stopped"}
+                    if result["status"] in terminal_statuses:
+                        reason = result["status"]
+                        self.data["status"] = terminal_statuses[reason]
+                        if reason in ("wall_timeout", "tool_budget"):
+                            runner = getattr(self.evaluator, 'runner', None)
+                            self.data['budget_stop'] = {
+                                'code': reason,
+                                'message': 'Session wall time exhausted during hardware evaluation' if reason == 'wall_timeout'
+                                           else 'Session hardware tool-call limit reached',
+                                'tool_calls_used': getattr(runner, 'calls', None),
+                                'tool_call_limit': getattr(runner, 'max_calls', None),
+                                'wall_seconds_limit': self.config.wall_seconds}
+                        break
+                    if result["status"] == "pass" and not eligible:
+                        reason = "invalid_evaluation_evidence"
+                        self.data["status"] = "infrastructure_failed"
+                        break
                     area_cap = min(self.cap, self.config.target_area) if self.config.target_area is not None else self.cap
                     feasible = eligible and self.is_feasible(result)
-                    if not self.is_feasible(self.best):
-                        improved = feasible
+                    if not feasible:
+                        improved = False
+                    elif not self.is_feasible(self.best):
+                        improved = True
                     elif self.config.goal == "min-latency":
                         improved = feasible and (self.best is None or result["latency"] < self.best["latency"] or (result["latency"] == self.best["latency"] and result["resources"] < self.best["resources"]))
                     elif self.config.goal == "min-area":
@@ -420,30 +447,6 @@ class Controller:
                     if improved:
                         self.best = result
                     self.checkpoint()  # Keep verified improvement even if interpretation fails.
-                    # Infrastructure and global budget failures cannot be repaired
-                    # by changing RTL. Stop before spending tokens on diagnosis.
-                    terminal_statuses = {"infrastructure_error": "infrastructure_failed",
-                                         "artifact_limit": "infrastructure_failed",
-                                         "log_limit": "infrastructure_failed",
-                                         "wall_timeout": "budget_stopped",
-                                         "tool_budget": "budget_stopped"}
-                    if result["status"] in terminal_statuses:
-                        reason = result["status"]
-                        self.data["status"] = terminal_statuses[reason]
-                        if reason in ("wall_timeout", "tool_budget"):
-                            runner = getattr(self.evaluator, 'runner', None)
-                            self.data['budget_stop'] = {
-                                'code': reason,
-                                'message': 'Session wall time exhausted during hardware evaluation' if reason == 'wall_timeout'
-                                           else 'Session hardware tool-call limit reached',
-                                'tool_calls_used': getattr(runner, 'calls', None),
-                                'tool_call_limit': getattr(runner, 'max_calls', None),
-                                'wall_seconds_limit': self.config.wall_seconds}
-                        break
-                    if result["status"] == "pass" and not eligible:
-                        reason = "invalid_evaluation_evidence"
-                        self.data["status"] = "infrastructure_failed"
-                        break
                     if not feasible:
                         kind = ("resource_cap_exceeded" if result.get("resources", 0) > area_cap else "constraint_not_met") if eligible else "evaluation_failed"
                         failure = {"kind": kind, "evaluation": result, "resource_cap": area_cap,
