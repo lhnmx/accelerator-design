@@ -254,6 +254,11 @@ class Controller:
                 "target_area": self.config.target_area,
                 "attempts_remaining": self.config.candidate_limit-len(self.records),
                 "remaining_tokens": self.tracker.remaining_tokens if self.tracker else None,
+                "action_options": {
+                    "explore_parent": self.best["candidate_hash"],
+                    "repair_parents": sorted({a["candidate_hash"] for a in self.records
+                                              if a.get("repairable") and a.get("candidate_hash")}),
+                },
                 "recent_attempts": self.records[-8:],
                 "stop_policy": {"minimum_distinct": self.minimum_distinct(),
                                 "patience": self.config.patience, "allowed_reason": self.stopping_reason()},
@@ -319,6 +324,7 @@ class Controller:
                 self.data["revalidation_pending"] = False
             self.checkpoint()
             invalid_actions = 0
+            action_feedback = None
             while len(self.records) < self.config.candidate_limit:
                 self.control_boundary()
                 policy_reason = self.stopping_reason()
@@ -326,6 +332,8 @@ class Controller:
                     reason = policy_reason
                     break
                 state = self.state()
+                if action_feedback is not None:
+                    state["action_feedback"] = action_feedback
                 try:
                     self.set_phase("orchestrator", f"Attempt {len(self.records)+1}: deciding next action")
                     action = self.guarded_call(self.method.action, state)
@@ -347,12 +355,15 @@ class Controller:
                         failed = [r for r in self.records if r.get("candidate_hash") == parent
                                   and r.get("repairable", False)]
                         if not failed:
-                            raise ValueError("Repair requires a recorded failed or over-cap parent")
+                            raise ValueError("Repair requires a recorded repairable parent: evaluation failure or unmet constraint")
                         feedback = failed[-1]["feedback"]
                     else:
                         raise ValueError("Invalid action")
                 except (ValueError, TypeError, KeyError) as error:
                     invalid_actions += 1
+                    action_feedback = {"error": str(error),
+                                       "consecutive_rejections": invalid_actions,
+                                       "rejections_until_stop": self.config.max_invalid_actions - invalid_actions}
                     self.data.setdefault("invalid_actions", []).append(str(error))
                     self.checkpoint()
                     if invalid_actions >= self.config.max_invalid_actions:
@@ -361,6 +372,8 @@ class Controller:
                         break
                     continue
                 invalid_actions = 0
+                action_feedback = None
+                state.pop("action_feedback", None)
                 attempt = {"number": len(self.records)+1, "parent_hash": parent,
                            "action": action, "started_at": now(), "repairable": False}
                 self.records.append(attempt)  # Charge before proposing, including malformed replies.

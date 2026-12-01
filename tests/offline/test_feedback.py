@@ -195,6 +195,50 @@ class FeedbackTests(unittest.TestCase):
 
 
 class AgentFeedbackTests(unittest.TestCase):
+    def test_rejected_action_feedback_reaches_model_and_clears_after_recovery(self):
+        for single in (False, True):
+            with self.subTest(single=single), tempfile.TemporaryDirectory() as tmp:
+                incumbent = digest(render(1))
+                replies = [
+                    {"action": "repair", "parent": incumbent, "reason": "baseline misses target"},
+                    {"action": "explore", "parent": "incorrect-parent", "reason": "try again"},
+                    {"action": "explore", "parent": incumbent, "reason": "use legal parent"},
+                    {"lanes": 2, "hypothesis": "reduce cycles"},
+                    {"cases": [], "diagnosis": "fixed suite"},
+                    {"interpretation": "correct"},
+                    {"action": "explore", "parent": digest(render(2)), "reason": "continue"},
+                    {"lanes": 4, "hypothesis": "reduce cycles further"},
+                    {"cases": [], "diagnosis": "fixed suite"},
+                    {"interpretation": "correct"},
+                ]
+                service = MagicMock(model="offline-test")
+                service.complete.side_effect = [NS(content=json.dumps(reply), finish_reason="stop")
+                                                for reply in replies]
+                method = AgentMethod(service, 16, single=single)
+                run = Controller(Path(tmp)/"run", FakeEvaluator(), method, RunConfig(
+                    "test", method="single-agent" if single else "four-agent",
+                    candidate_limit=2, min_candidates=2, target_latency=8)).run()
+                self.assertEqual(run["status"], "completed")
+                self.assertEqual(len(run["invalid_actions"]), 2)
+                self.assertEqual(len(run["attempts"]), 2)
+                self.assertEqual(run["selected"]["latency"], 4)
+                calls = service.complete.call_args_list
+                def payload(index):
+                    return json.loads(calls[index].args[1][-1]["content"].split("\nDATA:\n", 1)[1])
+                self.assertEqual(payload(0)["action_options"], {
+                    "explore_parent": incumbent, "repair_parents": []})
+                self.assertNotIn("action_feedback", payload(0))
+                self.assertIn("Repair requires", payload(1)["action_feedback"]["error"])
+                self.assertEqual(payload(1)["action_feedback"]["rejections_until_stop"], 2)
+                self.assertIn("incumbent", payload(2)["action_feedback"]["error"])
+                self.assertEqual(payload(2)["action_feedback"]["consecutive_rejections"], 2)
+                self.assertEqual(payload(2)["action_feedback"]["rejections_until_stop"], 1)
+                for index in (3, 4, 5, 6):
+                    self.assertNotIn("action_feedback", payload(index))
+                self.assertEqual(payload(6)["action_options"]["explore_parent"], digest(render(2)))
+                self.assertEqual(payload(6)["action_options"]["repair_parents"], [])
+                verify_run(run)
+
     def test_failure_diagnosis_repair_flow_uses_shared_budget_and_correct_context(self):
         for single in (False, True):
             for failure in ("simulate_failed", "resource_cap_exceeded"):
@@ -243,6 +287,8 @@ class AgentFeedbackTests(unittest.TestCase):
                     next_action = 5 if failure == "resource_cap_exceeded" else 4
                     feedback = run["attempts"][0]["feedback"]
                     self.assertEqual(payload(next_action)["recent_attempts"][0]["feedback"], feedback)
+                    self.assertEqual(payload(next_action)["action_options"], {
+                        "explore_parent": digest(render(1)), "repair_parents": [digest(render(8))]})
                     self.assertEqual(payload(next_action+1)["feedback"]["tester_diagnosis"]["recommendation"],
                                      "use two lanes")
                     self.assertEqual(payload(next_action+1)["parent_architecture"]["lanes"], 8)

@@ -151,10 +151,17 @@ not pilot-derived. The controller minimizes cycle latency under that cap and
 keeps the incumbent on ties. Invalid/malformed/duplicate proposals consume
 candidate attempts; exact passing duplicates can reuse cached measurements.
 Repairs name a recorded source marked `repairable`: either a failed evaluation
-or a correctly measured design that exceeds the resource cap. A passing,
+or a correctly measured design that misses an enforced constraint. A passing,
 feasible design is not a repair parent; exploration starts from the incumbent.
 Baseline validation is outside the candidate count, but its time and tool calls
 are included in run accounting.
+
+The Orchestrator receives the exact exploration parent and the complete list of
+eligible repair parents, including failures outside its recent-attempt window.
+A rejected action returns its validation error and remaining rejection allowance
+on the next decision. This feedback clears after a valid action; the existing
+three-consecutive-rejection limit and authoritative parent validation still apply.
+The baseline is never a repair parent, even when it misses a requested target.
 
 After a repairable evaluation, the Tester receives the candidate architecture,
 supplemental inputs, actual evaluation diagnostics and resource cap. For an

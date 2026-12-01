@@ -78,8 +78,11 @@ class AgentMethod:
         reply = self.ask("orchestrator",
                          'Return {"action":"explore"|"repair"|"stop", "parent":hash, "reason":text}. '
                          "Repair must reference a candidate marked repairable: an evaluation failure "
-                         "or a correct design exceeding the resource cap. Review its feedback and "
-                         "tester diagnosis before deciding. Explore uses the incumbent.",
+                         "or a correct design missing an enforced constraint. Review its feedback and "
+                         "tester diagnosis before deciding. For explore, copy action_options.explore_parent. "
+                         "For repair, choose only from action_options.repair_parents; an empty list means "
+                         "repair is unavailable. The baseline is not a repair parent even if it misses "
+                         "a target. If action_feedback is present, correct the rejected action.",
                          state)
         if reply.get("action") not in ("explore", "repair", "stop"):
             raise ValueError("Unknown orchestrator action")
