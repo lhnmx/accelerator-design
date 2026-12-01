@@ -31,6 +31,20 @@ class HardwareTests(unittest.TestCase):
                     self.assertEqual(result["latency"], length//lanes)
                     self.assertGreater(result["resources"], 0)
 
+    def test_extended_architectures(self):
+        # Exercise every binary option combination at 4 lanes, including signed
+        # arithmetic, reset, busy starts, pipelined completion and synthesis.
+        from itertools import product
+        for topology, pipelined, storage, adder in product(
+                ("ripple", "tree"), (False, True), ("mux", "shift"), ("behavioral", "carry_save")):
+            with self.subTest(topology=topology, pipelined=pipelined, storage=storage, adder=adder):
+                result = self.evaluate(render(4, topology=topology, pipelined=pipelined,
+                                              storage_mode=storage, adder_type=adder))
+                self.assertEqual(result["status"], "pass", result)
+                self.assertEqual(result["latency"], 4 + int(pipelined))
+                self.assertIsInstance(result["logic_depth"], int)
+                self.assertGreater(result["logic_depth"], 0)
+
     def test_existing_starter_baseline(self):
         source = (Path(__file__).resolve().parents[2]/"rtl/dot_product.sv").read_text()
         result = self.evaluate(source)

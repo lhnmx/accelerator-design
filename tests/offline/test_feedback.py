@@ -192,12 +192,12 @@ class AgentFeedbackTests(unittest.TestCase):
                     if failure == "simulate_failed":
                         evaluator.behavior[8] = {"status": failure, "error": "incorrect result"}
                     run = Controller(Path(tmp)/"run", evaluator, method, RunConfig(
-                        "test", method="single-agent" if single else "four-agent", candidate_limit=3), tracker).run()
+                        "test", method="single-agent" if single else "four-agent", candidate_limit=3, min_candidates=2, target_latency=8), tracker).run()
                     self.assertEqual(run["status"], "completed")
-                    self.assertEqual(run["termination_reason"], "explicit_stop")
+                    self.assertEqual(run["termination_reason"], "target_achieved")
                     self.assertEqual(run["selected"]["latency"], 8)
-                    self.assertEqual(tracker.total_tokens, 60*len(replies))
-                    self.assertEqual([r.role for r in tracker.records], ["single"]*len(roles) if single else roles)
+                    self.assertEqual(tracker.total_tokens, 60*(len(replies)-1))
+                    self.assertEqual([r.role for r in tracker.records], ["single"]*(len(roles)-1) if single else roles[:-1])
                     self.assertEqual(set(method.contexts), {"single"} if single else set(roles))
                     calls = client.chat.completions.create.call_args_list
                     def payload(index):

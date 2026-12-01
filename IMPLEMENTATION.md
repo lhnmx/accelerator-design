@@ -293,3 +293,73 @@ within the finite template space, not physical timing/area or an agent compariso
 The original README's starter description and AGENTS.md's proposal-stage notes
 are historical; this file describes the added implementation without rewriting
 those existing documents.
+
+## Persistent optimization sessions (2026-11-30)
+
+The controller now owns stopping decisions. Agent `stop` replies are advisory:
+by default agents must evaluate at least three distinct non-baseline designs,
+then stop on an achieved explicit target, three distinct evaluations without
+improvement, exhaustion of the shared source-deduplicated space, or the attempt
+limit. Invalid/duplicate attempts still consume the attempt allowance. Safety,
+time, tool and inference budget failures stop immediately. Deterministic sweeps
+follow their frozen order until exhaustion or their attempt allowance.
+
+The dashboard exposes minimum exploration, patience, maximum attempts, numeric
+cycle/cell constraints, and explicit model/rate/session-budget settings. Prompt
+text is guidance; only the numeric fields enforce constraints. The default GUI
+method is Sweep (no API cost). The input/output rates are user-supplied accounting
+estimates; changing the model does not automatically verify or update its prices.
+
+Pause and Stop request a safe boundary after the current role call or hardware
+evaluation. Pause can be continued. Stop is terminal. Continue on a completed
+session adds the chosen number of attempts; Continue on a paused session keeps
+its original attempt limit. Agent histories are bounded and checkpointed, and
+candidate history, incumbent, cumulative token records, active wall time and tool
+calls carry forward. New segments revalidate both the baseline and incumbent;
+evaluator/tool/template drift prevents continuation. Evaluation caches are not
+imported across segments. The parent record remains unchanged and an exclusive
+continuation claim prevents spending the same saved budget through two branches.
+Continue never replenishes a token/dollar/time budget. Exhausted or failed
+sessions need a new explicitly configured session.
+
+```sh
+uv run accelerator-design run --team demo --method sweep --candidates 6
+# Use the printed run.json path (only new schema-2 standalone runs support resume):
+uv run accelerator-design run --team demo --resume build/demo/run-ID/run.json --candidates 6
+```
+
+For CLI pause/stop, atomically write `{"action":"pause"}` or `{"action":"stop"}`
+to that active segment's `control.json`; the dashboard does this for you. A
+process crash is not automatically resumed: only intact finalized paused or
+completed segments can continue. Comparison runs and records associated with
+held-out evaluation cannot be continued adaptively. Do not restart the dashboard
+while a session is active; pause first.
+
+Sweep now draws from the same architecture options as the agents (lanes,
+topology, pipelining, storage and adder type), deduplicated by exact generated
+source. A six-attempt sweep is partial, not exhaustive. Earlier 18-configuration
+results describe the original lane-only space and must not be presented as
+coverage of this expanded space. The original template function remains intact;
+new representative hardware checks cover all 16 binary option combinations at
+four lanes in addition to the original lane/length coverage.
+
+The RTL tab reads the selected candidate snapshot and verifies its content hash.
+Displayed benchmark facts come from the evaluator, not model-written claims.
+`effective_delay` is a dimensionless cycles-times-logic-depth proxy, not physical
+time or frequency. Goals requiring that proxy cannot select candidates missing
+it. Session status and candidate correctness are separate: a passing incumbent
+can remain available after a budget stop or failed exploration.
+
+Validation for this update: 90 software tests passed (plus 29 subtests). The
+required-hardware runner passed all six integration methods, including the 18
+original lane/length combinations and the 16 extended option combinations.
+Evidence is in `build/session-upgrade/validation.json` and the later software
+regression report `build/session-upgrade/software-tests.xml` (the latter includes
+one additional constraint-stopping regression).
+
+A local GUI/API smoke test completed six Sweep attempts, continued to a linked
+segment, paused, continued again, and stopped after the seventh cumulative
+attempt. The session retained the incumbent, candidate history, cumulative tool
+calls and active elapsed time, and exposed the selected Verilog snapshot. These
+checks made no model requests. Live-model behavior with the new policy still
+needs a paid pilot; mocked transport tests verify the controller's enforcement.

@@ -246,3 +246,20 @@ module dot_product #(parameter integer N = 16) (
 {fsm_logic}
 endmodule
 """
+
+
+def architecture_space(length):
+    """One deterministic, source-deduplicated search space for every method."""
+    from itertools import product
+    from ..core.records import digest
+    options, seen = [], set()
+    for lanes, topology, pipelined, storage, adder in product(
+            legal_lanes(length), LEGAL_TOPOLOGIES, LEGAL_PIPELINED,
+            LEGAL_STORAGE_MODES, LEGAL_ADDER_TYPES):
+        proposal = dict(lanes=lanes, topology=topology, pipelined=pipelined,
+                        storage_mode=storage, adder_type=adder)
+        identity = digest(render(**proposal))
+        if identity not in seen:
+            seen.add(identity)
+            options.append(proposal)
+    return options

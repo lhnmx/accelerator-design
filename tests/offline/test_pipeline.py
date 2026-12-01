@@ -308,14 +308,14 @@ class AgentTests(unittest.TestCase):
         method = AgentMethod(service, 16)
         with tempfile.TemporaryDirectory() as tmp:
             controller = Controller(Path(tmp)/"run", FakeEvaluator(), method,
-                                    RunConfig("test", method="four-agent", candidate_limit=2), tracker)
+                                    RunConfig("test", method="four-agent", candidate_limit=2, min_candidates=1, target_latency=8), tracker)
             run = controller.run()
             self.assertEqual(run["status"], "completed")
-            self.assertEqual(run["termination_reason"], "explicit_stop")
+            self.assertEqual(run["termination_reason"], "target_achieved")
             self.assertEqual(run["selected"]["latency"], 8)
-            self.assertEqual(tracker.total_tokens, 300)
+            self.assertEqual(tracker.total_tokens, 240)
             self.assertEqual(set(method.contexts), {"orchestrator", "designer", "tester", "benchmarker"})
-            self.assertEqual(client.chat.completions.create.call_count, 5)
+            self.assertEqual(client.chat.completions.create.call_count, 4)
             verify_run(run)
 
     def test_context_isolation_and_single_agent_sharing(self):
@@ -342,7 +342,9 @@ class AgentTests(unittest.TestCase):
 
     def test_scripted_runs_not_model_comparisons(self):
         method = SweepMethod(16, 1)
-        self.assertEqual(sorted(method.order), [2, 4, 8, 16])
+        self.assertEqual({p["lanes"] for p in method.order}, {1, 2, 4, 8, 16})
+        self.assertTrue(any(p["pipelined"] for p in method.order))
+        self.assertEqual(len({digest(render(**p)) for p in method.order}), len(method.order))
 
 
 class ProcessTests(unittest.TestCase):

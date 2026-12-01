@@ -13,6 +13,7 @@ from .agents.methods import AgentMethod, ScriptedMethod, SweepMethod
 from .core.controller import Controller, RunConfig
 from .core.llm import BudgetTracker, LLMService
 from .core.records import digest, write_json
+from .core.sessions import load_previous, restore_usage
 from .experiments import freeze_manifest, heldout, summarize
 from .tools.evaluator import EvaluationConfig, Evaluator
 from .tools.process import ToolRunner
@@ -44,6 +45,8 @@ def parser():
                              help="Trusted local source only; agents cannot supply arbitrary RTL")
             continue
         cmd.add_argument("--candidates", type=int, default=6)
+        cmd.add_argument("--min-candidates", type=int, default=3)
+        cmd.add_argument("--patience", type=int, default=3)
         cmd.add_argument("--alpha", type=float, default=4.0)
         cmd.add_argument("--live", action="store_true", help="Explicitly authorize real model calls")
         cmd.add_argument("--provider", choices=("openai",))
@@ -60,6 +63,8 @@ def parser():
         cmd.add_argument("--target-latency", type=int, help="Optional latency target in clock cycles")
         cmd.add_argument("--target-area", type=int, help="Optional gate count ceiling")
         if name == "run":
+            cmd.add_argument("--run-id", help="Explicit local run identity")
+            cmd.add_argument("--resume", type=Path, help="Continue a finalized non-comparison segment")
             cmd.add_argument("--method", choices=("sweep", "scripted", "single-agent", "four-agent"), default="sweep")
         else:
             cmd.add_argument("--methods", nargs="+", choices=("sweep", "single-agent", "four-agent"),
@@ -99,7 +104,7 @@ def validate_live(args, methods, model_runs):
             raise ValueError("Sum of per-run dollar caps exceeds the authorized comparison limit")
 
 
-def execute_run(args, root, method, length, seed):
+def execute_run(args, root, method, length, seed, previous=None):
     goal = getattr(args, "goal", "min-latency")
     prompt = getattr(args, "prompt", None)
     target_latency = getattr(args, "target_latency", None)
@@ -107,7 +112,8 @@ def execute_run(args, root, method, length, seed):
     config = RunConfig(args.team, method, length, args.candidates, args.alpha,
                        args.wall_seconds, model_timeout=args.model_timeout,
                        goal=goal, prompt=prompt,
-                       target_latency=target_latency, target_area=target_area)
+                       target_latency=target_latency, target_area=target_area,
+                       min_candidates=args.min_candidates, patience=args.patience)
     tracker = None
     if method == "sweep":
         strategy = SweepMethod(length, seed)
@@ -116,6 +122,8 @@ def execute_run(args, root, method, length, seed):
     else:
         tracker = BudgetTracker(args.tokens, args.dollars_per_run,
                                 (args.input_usd_per_million, args.output_usd_per_million))
+        if previous:
+            restore_usage(tracker, previous["usage"])
         service = LLMService(tracker, args.model, timeout=args.model_timeout)
         strategy = AgentMethod(service, length, single=method == "single-agent",
                                completion_tokens=args.completion_tokens,
@@ -123,7 +131,9 @@ def execute_run(args, root, method, length, seed):
                                target_latency=target_latency, target_area=target_area)
     evaluator = Evaluator(root.parent / (root.name + "-tools"), evaluation_config(args, length, seed),
                           ToolRunner(args.wall_seconds, args.tool_calls))
-    controller = Controller(root, evaluator, strategy, config, tracker)
+    controller = Controller(root, evaluator, strategy, config, tracker, previous)
+    controller.data["cli_arguments"] = {k: str(v) if isinstance(v, Path) else v
+                                        for k, v in vars(args).items() if k not in ("resume", "run_id")}
     controller.data["evaluation_settings"] = asdict(evaluator.config)
     controller.data["inference_settings"] = None if tracker is None else {
         "provider": args.provider, "model": args.model, "tokens": args.tokens,
@@ -137,11 +147,26 @@ def main(argv=None):
     argparser = parser()
     args = argparser.parse_args(argv)
     try:
+        previous = None
+        if args.command == "run" and args.resume:
+            previous = load_previous(args.resume)
+            requested_limit, run_id, output = args.candidates, args.run_id, args.output
+            saved = previous["cli_arguments"]
+            for key, value in saved.items():
+                setattr(args, key, value)
+            args.output, args.run_id = output, run_id
+            args.candidates = (previous["config"]["candidate_limit"] if previous["status"] == "paused"
+                               else len(previous["attempts"]) + requested_limit)
+            if previous.get("wall_seconds", 0) >= args.wall_seconds:
+                raise ValueError("Session wall budget exhausted")
         if not args.team or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in args.team):
             raise ValueError("Invalid team name")
         if not 0 < args.wall_seconds <= 86400 or not 1 <= args.tool_calls <= 100000:
             raise ValueError("Invalid process budget")
-        root = args.output.resolve() / args.team / (args.command + "-" + uuid.uuid4().hex[:12])
+        run_id = getattr(args, "run_id", None) or (args.command + "-" + uuid.uuid4().hex[:12])
+        if not run_id or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in run_id):
+            raise ValueError("Invalid run ID")
+        root = Path(args.output).resolve() / args.team / run_id
         if args.command == "evaluate":
             evaluator = Evaluator(root, evaluation_config(args), ToolRunner(args.wall_seconds, args.tool_calls))
             outcome = evaluator.evaluate(args.rtl.read_text())
@@ -152,10 +177,24 @@ def main(argv=None):
             m != "sweep" for m in methods)
         validate_live(args, methods, count)
         if args.command == "run":
-            outcome = execute_run(args, root, args.method, args.length, args.seed)
+            if previous:
+                RunConfig(**dict(previous["config"], candidate_limit=args.candidates))
+                if root.exists():
+                    raise ValueError("Run directory already exists")
+                if (previous.get("tool_calls") or 0) >= args.tool_calls:
+                    raise ValueError("Session tool-call budget exhausted")
+                if args.method in ("four-agent", "single-agent"):
+                    preflight = BudgetTracker(args.tokens, args.dollars_per_run,
+                                              (args.input_usd_per_million, args.output_usd_per_million))
+                    restore_usage(preflight, previous["usage"])
+                # Exclusive claim prevents branching the same cumulative budget twice.
+                claim = Path(previous["source_run"]).parent / "continued-to.json"
+                with claim.open("x") as stream:
+                    json.dump({"run": str(root / "run.json")}, stream)
+            outcome = execute_run(args, root, args.method, args.length, args.seed, previous)
             print(json.dumps({"run": str(root / "run.json"), "status": outcome["status"],
                               "reason": outcome["termination_reason"]}, indent=2))
-            return 0 if outcome["status"] in ("completed", "budget_stopped") else 1
+            return 0 if outcome["status"] in ("completed", "budget_stopped", "paused", "stopped") else 1
         if not 1 <= args.repetitions <= 100 or len(set(methods)) != len(methods) or len(set(args.lengths)) != len(args.lengths):
             raise ValueError("Invalid or duplicate comparison dimensions")
         if args.heldout_seed is not None and args.heldout_seed in range(args.seed, args.seed + args.repetitions):

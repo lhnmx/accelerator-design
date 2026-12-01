@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import math
 import os
 from pathlib import Path
 import socket
@@ -19,16 +20,14 @@ import urllib.parse
 import uuid
 import webbrowser
 
-try:
-    from .simulator import run_live_simulation
-except (ImportError, ValueError):
-    try:
-        from dashboard.simulator import run_live_simulation
-    except ImportError:
-        from simulator import run_live_simulation
-
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from accelerator_design.core.records import CandidateStore, write_json
+from accelerator_design.core.sessions import load_previous
+from accelerator_design.core.controller import RunConfig
+
+ACTIVE_LOCK = threading.Lock()
 
 ACTIVE_STATUS = {
     "running": False,
@@ -131,95 +130,105 @@ def create_handler(build_dir: Path):
             self.wfile.write(payload)
 
         def do_POST(self):
-            parsed = urllib.parse.urlparse(self.path)
-            path = parsed.path.rstrip("/")
-
-            if path == "/api/start-run":
-                content_len = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(content_len) if content_len > 0 else b"{}"
-                try:
-                    req = json.loads(body.decode("utf-8"))
-                except Exception:
-                    req = {}
-
-                mode = req.get("mode", "demo")
-                vec_length = int(req.get("length", 16))
-                candidates = int(req.get("candidates", 3))
-
-                if mode == "demo":
-                    run_id = run_live_simulation(build_dir, length=vec_length, candidates=candidates)
-                    return self.send_json({"status": "started", "run_id": run_id, "mode": "demo"})
-                else:
-                    # Run real CLI in background subprocess
-                    team = req.get("team", "live-run")
-                    method = req.get("method", "four-agent")
-                    goal = req.get("goal", "min-latency")
-                    prompt = req.get("prompt", "")
-                    target_latency = req.get("target_latency")
-
-                    cmd = [
-                        "uv", "run", "--env-file", ".env", "accelerator-design", "run",
-                        "--team", team, "--method", method,
-                        "--length", str(vec_length), "--candidates", str(candidates),
-                        "--goal", goal
-                    ]
-                    if prompt:
-                        cmd.extend(["--prompt", prompt])
-                    if target_latency:
-                        cmd.extend(["--target-latency", str(target_latency)])
-
-                    # Automatically attach live parameters if running agent methods
-                    if method in ("four-agent", "single-agent") or req.get("live", False):
-                        model = req.get("model") or os.getenv("OPENAI_MODEL") or "gpt-4o"
-                        cmd.extend([
-                            "--live", "--provider", "openai", "--model", model,
-                            "--dollars-per-run", "1.0",
-                            "--input-usd-per-million", "2.50",
-                            "--output-usd-per-million", "10.00",
-                            "--tokens", "100000",
-                            "--completion-tokens", "2048"
-                        ])
-
-                    print(f"[dashboard] Launching run: {' '.join(cmd)}")
-                    ACTIVE_STATUS.update({
-                        "running": True,
-                        "status": "running",
-                        "error": None,
-                        "run_id": None,
-                        "cmd": " ".join(cmd),
-                    })
-
+            path = urllib.parse.urlparse(self.path).path.rstrip("/")
+            try:
+                origin = self.headers.get("Origin")
+                if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+                    return self.send_json({"error": "Cross-origin run control is not allowed"}, 403)
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 <= size <= 65536:
+                    raise ValueError("Invalid request size")
+                req = json.loads(self.rfile.read(size) or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("Expected a JSON object")
+                if path in ("/api/pause", "/api/stop"):
+                    with ACTIVE_LOCK:
+                        if not ACTIVE_STATUS.get("running"):
+                            return self.send_json({"error": "No active run"}, 409)
+                        root = Path(ACTIVE_STATUS["run_path"]).parent
+                        if not root.exists():
+                            return self.send_json({"error": "Initializing; try again in a moment"}, 409)
+                        action = path.rsplit("/", 1)[-1]
+                        write_json(root / "control.json", {"action": action})
+                        ACTIVE_STATUS["pending_control"] = action
+                    return self.send_json({"status": action + "_requested"})
+                if path not in ("/api/start-run", "/api/continue"):
+                    return self.send_json({"error": "Endpoint not found"}, 404)
+                with ACTIVE_LOCK:
+                    if ACTIVE_STATUS.get("running"):
+                        return self.send_json({"error": "A session is already running"}, 409)
+                    run_id = "run-" + uuid.uuid4().hex[:12]
+                    if path == "/api/continue":
+                        matches = [r for r in find_runs(build_dir) if r["run_id"] == req.get("run_id")]
+                        if len(matches) != 1:
+                            raise ValueError("Select one saved session segment")
+                        previous = load_previous(matches[0]["path"])
+                        team = previous["config"]["team"]
+                        additional = int(req.get("candidates", 6))
+                        if not 1 <= additional <= 1000 or len(previous["attempts"]) + additional > 1000:
+                            raise ValueError("Invalid additional attempt limit")
+                        arguments = ["--team", team, "--resume", matches[0]["path"],
+                                     "--candidates", str(additional)]
+                    else:
+                        team = "live-run"
+                        method = req.get("method", "sweep")
+                        if method not in ("four-agent", "single-agent", "sweep"):
+                            raise ValueError("Invalid method")
+                        config = RunConfig(team, method=method, length=int(req.get("length", 16)),
+                            candidate_limit=int(req.get("candidates", 6)),
+                            goal=req.get("goal", "min-latency"),
+                            min_candidates=int(req.get("min_candidates", 3)),
+                            patience=int(req.get("patience", 3)),
+                            target_latency=int(req["target_latency"]) if req.get("target_latency") else None,
+                            target_area=int(req["target_area"]) if req.get("target_area") else None)
+                        arguments = ["--team", team, "--method", method, "--length", str(config.length),
+                            "--candidates", str(config.candidate_limit), "--goal", config.goal,
+                            "--min-candidates", str(config.min_candidates), "--patience", str(config.patience)]
+                        prompt = req.get("prompt", "")
+                        if not isinstance(prompt, str) or len(prompt) > 4000:
+                            raise ValueError("Prompt must be at most 4000 characters")
+                        if prompt:
+                            arguments += ["--prompt", prompt]
+                        for key in ("target_latency", "target_area"):
+                            if getattr(config, key):
+                                arguments += ["--" + key.replace("_", "-"), str(getattr(config, key))]
+                        if method in ("four-agent", "single-agent"):
+                            model = req.get("model")
+                            if not isinstance(model, str) or not model.strip():
+                                raise ValueError("Select a model")
+                            if not os.getenv("OPENAI_API_KEY"):
+                                raise ValueError("OPENAI_API_KEY is not configured")
+                            rates = [float(req.get(k, 0)) for k in ("dollars", "input_rate", "output_rate")]
+                            if any(not math.isfinite(x) or x <= 0 for x in rates):
+                                raise ValueError("Budget and input/output price estimates must be positive")
+                            tokens = int(req.get("tokens", 50000))
+                            if not 1 <= tokens <= 1000000:
+                                raise ValueError("Invalid token budget")
+                            arguments += ["--live", "--provider", "openai", "--model", model,
+                                "--dollars-per-run", str(rates[0]), "--input-usd-per-million", str(rates[1]),
+                                "--output-usd-per-million", str(rates[2]), "--tokens", str(tokens)]
+                    run_path = build_dir / team / run_id / "run.json"
+                    cmd = [sys.executable, "-m", "accelerator_design", "run", *arguments,
+                           "--output", str(build_dir), "--run-id", run_id]
+                    ACTIVE_STATUS.update(running=True, status="running", error=None, run_id=run_id,
+                                         run_path=str(run_path), pending_control=None)
                     def run_proc():
                         try:
-                            proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
-                            if proc.returncode != 0:
-                                sys.stderr.write(f"[dashboard] Run failed (exit {proc.returncode}):\n{proc.stderr}\n")
-                                ACTIVE_STATUS.update({
-                                    "running": False,
-                                    "status": "failed",
-                                    "error": proc.stderr or proc.stdout,
-                                })
-                            else:
-                                print(f"[dashboard] Run completed successfully:\n{proc.stdout}")
-                                runs = find_runs(build_dir)
-                                newest_id = runs[0]["run_id"] if runs else None
-                                ACTIVE_STATUS.update({
-                                    "running": False,
-                                    "status": "completed",
-                                    "error": None,
-                                    "run_id": newest_id,
-                                })
-                        except Exception as e:
-                            ACTIVE_STATUS.update({
-                                "running": False,
-                                "status": "failed",
-                                "error": str(e),
-                            })
-
+                            env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "src"))
+                            proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True)
+                            data = get_run_details(run_path) or {}
+                            with ACTIVE_LOCK:
+                                ACTIVE_STATUS.update(running=False,
+                                    status=data.get("status", "failed"),
+                                    error=(proc.stderr or proc.stdout)[-4000:] if proc.returncode else None,
+                                    termination_reason=data.get("termination_reason"), pending_control=None)
+                        except Exception as error:
+                            with ACTIVE_LOCK:
+                                ACTIVE_STATUS.update(running=False, status="failed", error=str(error))
                     threading.Thread(target=run_proc, daemon=True).start()
-                    return self.send_json({"status": "started", "mode": "real"})
-
-            return self.send_json({"error": "Endpoint not found"}, status=404)
+                return self.send_json({"status": "started", "run_id": run_id})
+            except (ValueError, TypeError, OSError, KeyError) as error:
+                return self.send_json({"error": str(error)}, 400)
 
         def do_GET(self):
             parsed = urllib.parse.urlparse(self.path)
@@ -227,14 +236,11 @@ def create_handler(build_dir: Path):
 
             if path == "/api/status":
                 status_payload = dict(ACTIVE_STATUS)
-                if ACTIVE_STATUS.get("running"):
-                    runs = find_runs(build_dir)
-                    if runs:
-                        latest = get_run_details(Path(runs[0]["path"]))
-                        if isinstance(latest, dict):
-                            status_payload["run_id"] = latest.get("run_id") or runs[0]["run_id"]
-                            status_payload["phase"] = latest.get("phase")
-                            status_payload["phase_detail"] = latest.get("phase_detail")
+                if ACTIVE_STATUS.get("run_path"):
+                    latest = get_run_details(Path(ACTIVE_STATUS["run_path"]))
+                    if isinstance(latest, dict):
+                        for key in ("phase", "phase_detail", "progress", "termination_reason", "session_id"):
+                            status_payload[key] = latest.get(key)
                 return self.send_json(status_payload)
 
             if path == "" or path == "/index.html":
@@ -246,7 +252,7 @@ def create_handler(build_dir: Path):
                 return self.send_json({"runs": runs})
 
             if path.startswith("/api/runs/"):
-                run_id = path[len("/api/runs/"):]
+                run_id = urllib.parse.unquote(path[len("/api/runs/"):])
                 runs = find_runs(build_dir)
                 if run_id == "latest":
                     if not runs:
@@ -261,6 +267,16 @@ def create_handler(build_dir: Path):
                 data = get_run_details(Path(target["path"]))
                 if data is None:
                     return self.send_json({"error": "Failed to read run data"}, status=404)
+                try:
+                    selected = data.get("selected") or {}
+                    data["selected_rtl"] = CandidateStore(Path(target["path"]).parent / "candidates").read(selected["candidate_hash"]) if selected.get("candidate_hash") else None
+                    data["can_continue"] = (data.get("schema") == 2 and data.get("status") in ("paused", "completed")
+                        and bool(data.get("selected")) and bool(data.get("cli_arguments"))
+                        and not (Path(target["path"]).parent / "continued-to.json").exists()
+                        and not (Path(target["path"]).parent.parent / "plan.json").exists())
+                except (ValueError, OSError):
+                    data["selected_rtl"] = None
+                    data["can_continue"] = False
                 return self.send_json(data)
 
             # Serve static assets

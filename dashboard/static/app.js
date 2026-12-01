@@ -5,6 +5,7 @@ let currentRunId = null;
 let currentRunData = null;
 let selectedStepKey = null;
 let pollTimer = null;
+let sessionRunning = false;
 
 const el = (id) => document.getElementById(id);
 
@@ -24,6 +25,7 @@ document.querySelectorAll(".goal-pill").forEach((btn) => {
     document.querySelectorAll(".goal-pill").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     selectedGoal = btn.dataset.goal || "min-latency";
+    el("latency-input").value = selectedGoal === "min-area" ? 4 : "";
     if (btn.dataset.prompt) el("prompt-input").value = btn.dataset.prompt;
   });
 });
@@ -53,11 +55,22 @@ el("build-btn").addEventListener("click", async () => {
         method: el("engine-select").value,
         prompt: el("prompt-input").value.trim(),
         length: 16,
-        candidates: 6,
+        candidates: Number(el("limit-input").value),
+        min_candidates: Number(el("minimum-input").value),
+        patience: Number(el("patience-input").value),
+        target_latency: el("latency-input").value ? Number(el("latency-input").value) : null,
+        target_area: el("area-input").value ? Number(el("area-input").value) : null,
+        model: el("model-input").value,
+        dollars: Number(el("budget-input").value),
+        tokens: Number(el("tokens-input").value),
+        input_rate: Number(el("input-rate").value),
+        output_rate: Number(el("output-rate").value),
       }),
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
+    sessionRunning = true;
+    currentRunId = data.run_id;
     selectedStepKey = null;
     setStatus("Running...", "bg-blue-500 animate-pulse");
     updateLiveBanner({ running: true, status: "running", phase: "baseline", phase_detail: "Starting subprocess..." });
@@ -66,10 +79,36 @@ el("build-btn").addEventListener("click", async () => {
     setStatus(err.message || "Error", "bg-red-500");
     updateLiveBanner({ running: false, status: "failed", error: err.message });
   } finally {
-    btn.disabled = false;
-    btn.classList.remove("opacity-60");
+    btn.disabled = sessionRunning;
+    btn.classList.toggle("opacity-60", sessionRunning);
   }
 });
+
+el("engine-select").addEventListener("change", () => {
+  el("api-settings").classList.toggle("hidden", el("engine-select").value === "sweep");
+});
+for (const action of ["pause", "continue", "stop"]) {
+  el(`${action}-btn`).addEventListener("click", async () => {
+    const button = el(`${action}-btn`);
+    button.disabled = true;
+    try {
+      const res = await fetch(`/api/${action}`, {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({run_id: currentRunId, candidates: Number(el("limit-input").value)})});
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Control request failed");
+      el("session-reason").textContent = action === "continue" ? "Continuing with the saved session budget." : `${action} requested; finishing the current operation.`;
+      if (action === "continue") {
+        currentRunId = data.run_id;
+        sessionRunning = true;
+        el("build-btn").disabled = true;
+      }
+      startPolling();
+    } catch (err) {
+      el("session-reason").textContent = err.message;
+      button.disabled = false;
+    }
+  });
+}
 
 el("refresh-btn").addEventListener("click", () => loadRuns(true));
 
@@ -108,7 +147,7 @@ async function loadRuns(autoSelectNewest = false) {
       const opt = document.createElement("option");
       opt.value = r.run_id;
       const lat = r.best_latency != null ? `${r.best_latency}c` : "…";
-      opt.textContent = `${r.method} · N=${r.length} · ${lat}`;
+      opt.textContent = `${r.method} · N=${r.length} · ${lat} · ${r.status} · ${r.run_id.slice(-6)}`;
       sel.appendChild(opt);
     });
     if (autoSelectNewest || !currentRunId || !runs.some((r) => r.run_id === currentRunId)) {
@@ -134,6 +173,11 @@ async function loadRunDetails(runId) {
 }
 
 function updateLiveBanner(st) {
+  sessionRunning = Boolean(st && st.running);
+  el("build-btn").disabled = sessionRunning;
+  el("pause-btn").disabled = !sessionRunning || Boolean(st.pending_control);
+  el("stop-btn").disabled = !sessionRunning || st.pending_control === "stop";
+  el("continue-btn").disabled = sessionRunning || !currentRunData?.can_continue;
   const banner = el("live-banner");
   const errBox = el("live-error");
   if (!banner) return;
@@ -146,21 +190,21 @@ function updateLiveBanner(st) {
   banner.classList.remove("hidden");
   el("live-run-id").textContent = st.run_id ? `Run: ${st.run_id}` : "";
 
-  if (st.status === "failed") {
+  if (st.error || st.status === "failed") {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-red-500";
     el("live-title").textContent = "Run Failed";
     el("live-detail").textContent = "";
     errBox.classList.remove("hidden");
     errBox.textContent = st.error || "Unknown error";
-  } else if (!st.running && st.status === "completed") {
+  } else if (!st.running) {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-emerald-500";
-    el("live-title").textContent = "Run Completed";
-    el("live-detail").textContent = "All results verified.";
+    el("live-title").textContent = st.status || "Finished";
+    el("live-detail").textContent = st.termination_reason || "";
     errBox.classList.add("hidden");
   } else {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-blue-500 animate-ping";
     el("live-title").textContent = "Live Execution";
-    el("live-detail").textContent = st.phase_detail || "Working...";
+    el("live-detail").textContent = st.pending_control ? `${st.pending_control} requested; finishing the current operation.` : st.phase_detail || "Working...";
     errBox.classList.add("hidden");
   }
 
@@ -191,7 +235,7 @@ function startPolling() {
         clearInterval(pollTimer);
         pollTimer = null;
         setStatus(st.status === "failed" ? "Failed" : "Ready", st.status === "failed" ? "bg-red-500" : "bg-emerald-500");
-        await loadRuns(true);
+        await loadRuns(false);
       }
     } catch (_) {}
   }, 800);
@@ -207,6 +251,12 @@ function renderAll(run) {
   renderTimeline(run);
   renderTable(run);
   renderRtl(run);
+  const p = run.progress || {};
+  const used = run.usage?.estimated_cost_usd || 0;
+  const budget = run.inference_settings?.dollars;
+  el("session-progress").textContent = `Iteration ${p.attempts ?? run.attempts?.length ?? 0} / ${p.limit ?? run.config?.candidate_limit ?? "—"} · ${p.distinct_evaluated ?? "—"} distinct tested` + (budget != null ? ` · $${Math.max(0, budget-used).toFixed(4)} estimated budget remaining` : " · no API cost");
+  el("session-reason").textContent = `${run.phase_detail || ""} · ${run.termination_reason || "In progress"}` + (run.stop_recommendations?.length ? ` · ${run.stop_recommendations.length} early stop recommendation(s) overridden` : "");
+  el("continue-btn").disabled = sessionRunning || !run.can_continue;
 }
 
 function renderKpis(run) {
@@ -214,7 +264,7 @@ function renderKpis(run) {
   const selected = run.selected || {};
   const usage = run.usage || {};
   const config = run.config || {};
-  const cap = run.resource_cap || 8880;
+  const cap = run.effective_resource_cap ?? run.resource_cap;
 
   const baseLat = baseline.latency || 16;
   const bestLat = selected.latency;
@@ -236,7 +286,7 @@ function renderKpis(run) {
   const depthDelta = el("kpi-depth-delta");
   if (selected.logic_depth != null) {
     el("kpi-depth").textContent = `${selected.logic_depth}`;
-    el("kpi-depth-sub").textContent = selected.effective_delay != null ? `Delay: ${selected.effective_delay.toLocaleString()}` : "Logic depth";
+    el("kpi-depth-sub").textContent = selected.effective_delay != null ? `Cycles × depth: ${selected.effective_delay.toLocaleString()} (proxy)` : "Logic depth";
     if (depthDelta && baseline.logic_depth != null) {
       const pct = Math.round(((baseline.logic_depth - selected.logic_depth) / baseline.logic_depth) * 100);
       depthDelta.textContent = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
@@ -262,7 +312,7 @@ function renderKpis(run) {
     el("kpi-size-bar").style.width = "0%";
   }
 
-  const passed = selected.status === "pass";
+  const passed = selected.status === "pass" && run.progress?.feasible !== false;
   el("kpi-status").textContent = passed ? "Pass" : (run.status || "Pending");
   el("kpi-status").className = `text-2xl font-bold mt-0.5 ${passed ? "text-emerald-600" : "text-amber-600"}`;
 
@@ -271,7 +321,7 @@ function renderKpis(run) {
   } else {
     const cost = Number(usage.estimated_cost_usd || 0).toFixed(4);
     const toks = Number(usage.accounted_tokens || 0).toLocaleString();
-    el("kpi-cost").textContent = `$${cost} · ${toks} tok`;
+    el("kpi-cost").textContent = `~$${cost} · ${toks} accounted tok`;
   }
 
   el("run-meta").textContent = `${config.method || "run"} · N=${config.length || 16} · ${config.goal || "min-latency"}`;
@@ -574,7 +624,7 @@ function buildChipSvg(c, ch) {
 function renderTradeoffChart(run) {
   const svg = el("tradeoff-svg");
   const tooltip = el("chart-tooltip");
-  const cap = run.resource_cap || 8880;
+  const cap = run.effective_resource_cap ?? run.resource_cap;
   const pts = [];
 
   if (run.baseline && run.baseline.latency && run.baseline.resources) {
@@ -687,14 +737,15 @@ function renderTimeline(run) {
   box.innerHTML = attempts.map((att) => {
     const p = att.proposal || {};
     const r = att.result || {};
-    const badge = att.selected
+    const badge = att.candidate_hash === run.selected?.candidate_hash && att.result?.status === "pass"
       ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Winner</span>`
       : att.feasible
       ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">Feasible</span>`
-      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">Over Cap</span>`;
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">${escapeHtml(att.result?.status === "pass" ? "Outside constraints" : att.result?.status || att.status || "Pending")}</span>`;
 
     const summary = p.hypothesis ? escapeHtml(p.hypothesis) : `Tried ${p.lanes || 1} lanes (${p.topology || "ripple"})`;
-    const interp = att.benchmarker && att.benchmarker.interpretation ? escapeHtml(att.benchmarker.interpretation) : "";
+    const interp = r.status === "pass" ? `${r.latency} cycles · ${r.resources} generic cells` +
+      (r.logic_depth != null ? ` · ${r.logic_depth} logic levels · cycles × depth = ${r.effective_delay} (proxy, not time)` : "") : escapeHtml(att.error || r.error || "");
 
     return `
       <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -736,7 +787,7 @@ function renderTable(run) {
       ? `<span class="text-emerald-600 font-semibold">Winner</span>`
       : att.feasible
       ? `<span class="text-blue-600">Feasible</span>`
-      : `<span class="text-amber-600">Over Cap</span>`;
+      : `<span class="text-amber-600">${escapeHtml(att.result?.status === "pass" ? "Outside constraints" : att.result?.status || att.status || "Pending")}</span>`;
     rows.push(`
       <tr class="${att.selected ? "bg-emerald-50/50" : "hover:bg-slate-50/80"} transition">
         <td class="py-2 pl-2 font-semibold">#${att.number}</td>
@@ -756,12 +807,8 @@ function renderTable(run) {
 }
 
 function renderRtl(run) {
-  const attempts = run.attempts || [];
-  const win = attempts.find((a) => a.selected) || attempts[attempts.length - 1];
-  const p = (win && win.proposal) || {};
-  el("rtl-code").textContent = `// Selected Configuration:
-// lanes=${p.lanes || 1}, topology=${p.topology || "ripple"}, pipelined=${Boolean(p.pipelined)}, storage=${p.storage_mode || "mux"}, adder=${p.adder_type || "behavioral"}
-// Candidate Hash: ${(run.selected && run.selected.candidate_hash) || "—"}`;
+  el("rtl-code").textContent = run.selected_rtl || "// No verified saved RTL available for this run.";
+  el("copy-rtl-btn").disabled = !run.selected_rtl;
 }
 
 // Initial boot

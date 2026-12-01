@@ -44,3 +44,26 @@ This will automatically open your default browser to `http://127.0.0.1:8080`.
 --build-dir DIR      Custom build directory (default: build/)
 --no-browser         Do not open the browser automatically
 ```
+
+## Iterative demo and session controls
+
+1. Start the server and select **Sweep · no API cost** for a local hardware demo.
+2. Choose the goal and set **Max attempts**, **Minimum distinct**, and **Stall patience**.
+   Numeric cycle/cell ceilings are enforced; free-text instructions are advisory.
+3. Click **Run**. The progress row shows iterations, distinct designs, and the
+   stopping reason. Agent early-stop suggestions are overridden when the
+   controller's exploration/evidence conditions are not met.
+4. **Pause** waits for the current operation to finish; **Continue** carries the
+   incumbent and history into a linked segment. Completed sessions receive the
+   Max attempts value as additional attempts; paused sessions keep their limit.
+   **Stop** terminates the session. Pause before restarting the dashboard.
+5. **Verilog RTL** shows the actual hash-verified selected source. The activity
+   timeline shows measured cycle counts and generic cells. Logic depth and
+   cycles × depth are proxies, not physical timing.
+
+For paid agent runs, choose the model, total session dollar/token limits, and
+input/output price estimates. Continuation preserves those original settings and
+cumulative charges. Rates must be checked against the chosen provider/model;
+the UI does not assert that its initial estimates are current billing prices.
+Old runs remain viewable, but legacy runs cannot be continued. Final comparison
+and held-out experiment records are never used as adaptive continuation input.

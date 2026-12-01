@@ -60,8 +60,9 @@
 
       <div class="flex items-center gap-2">
         <select id="engine-select" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500">
-          <option value="four-agent">4-Agent AI</option>
-          <option value="sweep">Sweep</option>
+          <option value="sweep">Sweep · no API cost</option>
+          <option value="four-agent">4-Agent AI · paid API</option>
+          <option value="single-agent">Single Agent · paid API</option>
         </select>
         <input id="prompt-input" type="text" value="Minimize clock cycles." placeholder="Optional constraint..." class="w-44 sm:w-56 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition">
         <button id="build-btn" class="bg-slate-900 hover:bg-slate-800 text-white font-medium px-4 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 shadow-sm">
@@ -69,6 +70,32 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </button>
       </div>
+    </section>
+
+    <section class="bg-white rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
+      <div class="flex flex-wrap gap-3 items-end">
+        <label>Max attempts<input id="limit-input" type="number" min="1" max="1000" value="6" class="block border rounded px-2 py-1 w-24"></label>
+        <label>Minimum distinct<input id="minimum-input" type="number" min="1" value="3" class="block border rounded px-2 py-1 w-24"></label>
+        <label>Stall patience<input id="patience-input" type="number" min="1" value="3" class="block border rounded px-2 py-1 w-24"></label>
+        <label>Cycle ceiling<input id="latency-input" type="number" min="1" placeholder="Optional" class="block border rounded px-2 py-1 w-24"></label>
+        <label>Cell ceiling<input id="area-input" type="number" min="1" placeholder="Optional" class="block border rounded px-2 py-1 w-24"></label>
+      </div>
+      <div id="api-settings" class="hidden flex flex-wrap gap-3 items-end">
+        <label>Model<input id="model-input" value="gpt-4o" class="block border rounded px-2 py-1 w-28"></label>
+        <label>Session budget ($)<input id="budget-input" type="number" min="0.01" step="0.01" value="0.50" class="block border rounded px-2 py-1 w-28"></label>
+        <label>Session tokens<input id="tokens-input" type="number" min="1" value="50000" class="block border rounded px-2 py-1 w-28"></label>
+        <label>Input $/M tokens<input id="input-rate" type="number" min="0.001" step="0.001" value="2.50" class="block border rounded px-2 py-1 w-28"></label>
+        <label>Output $/M tokens<input id="output-rate" type="number" min="0.001" step="0.001" value="10.00" class="block border rounded px-2 py-1 w-28"></label>
+        <p class="w-full text-slate-500">Prices are editable accounting estimates, not a billing quote. Match them to your model. Continue retains the original session budget and model.</p>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <button id="pause-btn" disabled class="border rounded px-3 py-1 disabled:opacity-40">Pause</button>
+        <button id="continue-btn" disabled class="border rounded px-3 py-1 disabled:opacity-40">Continue</button>
+        <button id="stop-btn" disabled class="border rounded px-3 py-1 disabled:opacity-40">Stop</button>
+        <span id="session-progress" class="text-slate-600">Select a run or start a session.</span>
+      </div>
+      <p id="session-reason" class="text-slate-500"></p>
+      <p class="text-slate-400">Pause/Stop take effect after the current operation. Continue resumes paused limits; for completed sessions it adds the Max attempts value. Hard session budgets remain unchanged.</p>
     </section>
 
     <!-- 1b. Live Execution Progress Banner (hidden when idle) -->
@@ -118,7 +145,7 @@
         <div class="grid grid-cols-2 gap-3">
           <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-medium text-slate-400">Speedup</span>
+              <span class="text-[11px] font-medium text-slate-400">Cycle reduction factor</span>
               <span id="kpi-speed-delta" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hidden"></span>
             </div>
             <div id="kpi-speed" class="text-2xl font-bold text-slate-900 mt-1">—</div>

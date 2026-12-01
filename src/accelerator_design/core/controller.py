@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+import json
+import copy
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -11,12 +13,18 @@ from ..baselines.templates import (
     LEGAL_ADDER_TYPES,
     LEGAL_STORAGE_MODES,
     LEGAL_TOPOLOGIES,
+    architecture_space,
     legal_lanes,
     render,
 )
 from ..tools.reference import validate_cases
+from ..agents.methods import SweepMethod
 from .llm import BudgetExceededError
 from .records import CandidateStore, digest, write_json
+
+
+class SessionControl(Exception):
+    pass
 
 
 def now():
@@ -37,6 +45,8 @@ class RunConfig:
     prompt: str | None = None
     target_latency: int | None = None
     target_area: int | None = None
+    min_candidates: int = 3
+    patience: int = 3
 
     def __post_init__(self):
         if not self.team or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in self.team):
@@ -49,6 +59,8 @@ class RunConfig:
             raise ValueError("Resource cap multiplier alpha must be finite and >= 1")
         if not 0 < self.wall_seconds <= 86400 or not 0 < self.model_timeout <= self.wall_seconds:
             raise ValueError("Invalid time limits")
+        if self.min_candidates < 1 or self.patience < 1:
+            raise ValueError("Exploration minimum and patience must be positive")
         if self.max_invalid_actions < 1:
             raise ValueError("Invalid action limit must be positive")
         if self.goal not in ("min-latency", "min-area", "balanced", "min-delay"):
@@ -60,36 +72,117 @@ class RunConfig:
 
 
 class Controller:
-    def __init__(self, root, evaluator, method, config, tracker=None):
+    def __init__(self, root, evaluator, method, config, tracker=None, previous=None):
         self.root = Path(root).resolve()
-        # Refuse overwrite/resume so every run gets fresh state and contexts.
+        # Every segment has its own directory; finalized parents remain immutable.
         self.root.mkdir(parents=True, exist_ok=False)
         self.store = CandidateStore(self.root / "candidates")
         self.evaluator = evaluator
         self.method = method
         self.config = config
         self.tracker = tracker
-        self.deadline = time.monotonic() + config.wall_seconds
+        self.previous = previous
+        self.previous_seconds = previous.get("wall_seconds", 0) if previous else 0
+        self.deadline = time.monotonic() + config.wall_seconds - self.previous_seconds
+        self.space = architecture_space(config.length)
+        self.space_hash = digest([(p, digest(render(**p))) for p in self.space])
+        self.space_ids = {digest(render(**p)) for p in self.space}
+        if previous and previous["search_space"].get("space_hash") != self.space_hash:
+            raise ValueError("Architecture space changed; start a new session")
         if hasattr(evaluator, "runner"):
             evaluator.runner.deadline = min(evaluator.runner.deadline, self.deadline)
         self.records = []
         self.cache = {}
         self.best = None
         self.cap = None
-        self.data = {"schema": 1, "run_id": self.root.name, "started_at": now(),
+        self.data = {"schema": 2, "run_id": self.root.name, "started_at": now(),
                      "config": asdict(config), "config_hash": digest(asdict(config)),
-                     "search_space": {"type": "trusted_lane_template", "lanes": legal_lanes(config.length),
-                                      "template_hash": digest(render(1))},
+                     "search_space": {"type": "trusted_architecture_template", "lanes": legal_lanes(config.length),
+                                      "template_hash": digest(render(1)), "space_hash": self.space_hash,
+                                      "unique_designs": len(self.space), "coverage": "budgeted shared-space search"},
                      "status": "running", "attempts": self.records, "baseline": None,
                      "selected": None, "termination_reason": None}
+
+        self.data["session_id"] = previous.get("session_id", previous["run_id"]) if previous else self.root.name
+        self.data["parent_run_id"] = previous["run_id"] if previous else None
+        self.data["exploration_start"] = (previous.get("exploration_start", 0) if previous and previous["status"] == "paused"
+                                          else len(previous["attempts"]) if previous else 0)
+        if previous:
+            self.best = copy.deepcopy(previous["selected"])
+            self.cap = previous["resource_cap"]
+            self.data["baseline"] = copy.deepcopy(previous["baseline"])
+            self.data["revalidation_pending"] = True
+            old_store = CandidateStore(Path(previous["source_run"]).parent / "candidates")
+            identities = {previous["baseline"]["candidate_hash"], previous["selected"]["candidate_hash"]}
+            identities.update(a["candidate_hash"] for a in previous["attempts"] if a.get("candidate_hash"))
+            for identity in identities:
+                self.store.create(old_store.read(identity))
+            self.records.extend(copy.deepcopy(previous["attempts"]))
+            self.method.decisions = copy.deepcopy(previous.get("decisions", []))
+            if hasattr(self.method, "contexts"):
+                self.method.contexts = copy.deepcopy(previous.get("agent_contexts", {}))
+            if hasattr(self.method, "index"):
+                self.method.index = previous.get("method_index", len(self.records))
+            if hasattr(evaluator, "runner"):
+                evaluator.runner.calls = previous.get("tool_calls") or 0
+
+    def control_boundary(self):
+        path = self.root / "control.json"
+        if path.exists():
+            action = json.loads(path.read_text()).get("action")
+            if action in ("pause", "stop"):
+                raise SessionControl(action)
+        if time.monotonic() >= self.deadline:
+            raise BudgetExceededError("Session wall time exhausted")
+
+    def stopping_reason(self):
+        all_evaluated = [a for a in self.records if a.get("result")]
+        all_distinct = {a["candidate_hash"] for a in all_evaluated}
+        if self.space_ids <= all_distinct | {digest(render(1))}:
+            return "search_space_exhausted"
+        evaluated = [a for a in self.records[self.data["exploration_start"]:] if a.get("result")
+                     and a["candidate_hash"] != digest(render(1))]
+        distinct = {a["candidate_hash"] for a in evaluated}
+        if len(distinct) < min(self.config.min_candidates, self.config.candidate_limit):
+            return None
+        has_target = ((self.config.goal == "min-latency" and self.config.target_latency is not None)
+                      or (self.config.goal == "min-area" and self.config.target_area is not None)
+                      or (self.config.goal == "balanced" and self.config.target_latency is not None
+                          and self.config.target_area is not None))
+        if has_target and self.is_feasible(self.best):
+            return "target_achieved"
+        # Only distinct evaluated candidates count toward stagnation.
+        unique, seen = [], set()
+        for a in evaluated:
+            if a["candidate_hash"] not in seen:
+                seen.add(a["candidate_hash"])
+                unique.append(a)
+        if len(unique) >= self.config.patience and not any(a.get("selected") for a in unique[-self.config.patience:]):
+            return "stagnation"
+        return None
+
+    def is_feasible(self, result):
+        if not result or result.get("status") != "pass":
+            return False
+        area = min(self.cap, self.config.target_area) if self.config.target_area is not None else self.cap
+        return (result["resources"] <= area and
+                (self.config.target_latency is None or result["latency"] <= self.config.target_latency) and
+                (self.config.goal != "min-delay" or result.get("effective_delay") is not None))
 
     def checkpoint(self):
         self.data["selected"] = self.best
         self.data["resource_cap"] = self.cap
+        self.data["effective_resource_cap"] = min(self.cap, self.config.target_area) if self.cap and self.config.target_area is not None else self.cap
         self.data["usage"] = self.tracker.to_dict() if self.tracker else {
             "accounted_tokens": 0, "estimated_cost_usd": 0, "records": []}
         self.data["tool_calls"] = getattr(getattr(self.evaluator, "runner", None), "calls", None)
         self.data["decisions"] = self.method.decisions
+        self.data["agent_contexts"] = getattr(self.method, "contexts", {})
+        self.data["method_index"] = getattr(self.method, "index", 0)
+        self.data["progress"] = {"attempts": len(self.records), "limit": self.config.candidate_limit,
+            "distinct_evaluated": len({a["candidate_hash"] for a in self.records if a.get("result")}),
+            "minimum": min(self.config.min_candidates, self.config.candidate_limit),
+            "patience": self.config.patience, "feasible": self.is_feasible(self.best) if self.cap else False}
         write_json(self.root / "run.json", self.data)
 
     def set_phase(self, phase, detail=None):
@@ -98,6 +191,7 @@ class Controller:
         self.checkpoint()
 
     def guarded_call(self, operation, state):
+        self.control_boundary()
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise BudgetExceededError("Run wall time exhausted")
@@ -116,9 +210,13 @@ class Controller:
                 "target_area": self.config.target_area,
                 "attempts_remaining": self.config.candidate_limit-len(self.records),
                 "remaining_tokens": self.tracker.remaining_tokens if self.tracker else None,
-                "recent_attempts": self.records[-8:]}
+                "recent_attempts": self.records[-8:],
+                "stop_policy": {"minimum_distinct": min(self.config.min_candidates, self.config.candidate_limit),
+                                "patience": self.config.patience, "allowed_reason": self.stopping_reason()},
+                "tested_architectures": [a.get("proposal") for a in self.records if a.get("proposal")]}
 
     def evaluate(self, source, supplemental):
+        self.control_boundary()
         key = (digest(source), self.evaluator.config_hash, digest(supplemental))
         if key in self.cache:
             return dict(self.cache[key], cached=True)
@@ -153,17 +251,49 @@ class Controller:
                 reason = "Baseline validation failed: " + baseline.get("status", "unknown")
                 return self.data
             self.cap = math.ceil(self.config.alpha * baseline["resources"])
-            self.best = baseline
+            if not self.previous:
+                self.best = baseline
+            if self.previous:
+                old_baseline = self.previous["baseline"]
+                if baseline["config_hash"] != old_baseline["config_hash"]:
+                    raise ValueError("Evaluator settings, source or tool versions changed; start a new session")
+                old_store = CandidateStore(Path(self.previous["source_run"]).parent / "candidates")
+                for key in ("latency", "resources", "logic_depth", "effective_delay"):
+                    if baseline.get(key) != old_baseline.get(key):
+                        raise ValueError("Saved baseline measurements drifted")
+                incumbent = self.previous["selected"]
+                attempt = next((a for a in self.records if a.get("candidate_hash") == incumbent["candidate_hash"]
+                                and a.get("result", {}).get("supplemental_hash") == incumbent["supplemental_hash"]), {})
+                cases = attempt.get("tester", {}).get("cases", [])
+                checked = self.evaluate(old_store.read(incumbent["candidate_hash"]), cases)
+                if not self.eligible(checked, incumbent["candidate_hash"], cases):
+                    raise ValueError("Saved incumbent failed revalidation")
+                for key in ("latency", "resources", "logic_depth", "effective_delay"):
+                    if checked.get(key) != incumbent.get(key):
+                        raise ValueError("Saved incumbent measurements drifted")
+                self.best = checked
+                self.data["revalidation_pending"] = False
             self.checkpoint()
             invalid_actions = 0
             while len(self.records) < self.config.candidate_limit:
+                self.control_boundary()
+                policy_reason = self.stopping_reason()
+                if policy_reason and self.config.method in ("four-agent", "single-agent"):
+                    reason = policy_reason
+                    break
                 state = self.state()
                 try:
                     self.set_phase("orchestrator", f"Attempt {len(self.records)+1}: deciding next action")
                     action = self.guarded_call(self.method.action, state)
                     if action.get("action") == "stop":
-                        reason = "explicit_stop"
-                        break
+                        if self.config.method not in ("four-agent", "single-agent"):
+                            reason = "search_space_exhausted" if type(self.method) is SweepMethod else "explicit_stop"
+                            break
+                        self.data.setdefault("stop_recommendations", []).append({"after_attempt": len(self.records),
+                            "accepted": False, "reason": action.get("reason"),
+                            "controller_reason": "Exploration minimum or evidence-based stopping condition not met"})
+                        action = {"action": "explore", "parent": self.best["candidate_hash"],
+                                  "reason": "Controller requires further distinct exploration"}
                     parent = action.get("parent")
                     if action.get("action") == "explore":
                         if parent != self.best["candidate_hash"]:
@@ -229,9 +359,11 @@ class Controller:
                     result = self.evaluate(source, cases)
                     attempt["result"] = result
                     eligible = self.eligible(result, candidate, cases)
-                    area_cap = self.config.target_area if self.config.target_area is not None else self.cap
-                    feasible = eligible and result["resources"] <= area_cap
-                    if self.config.goal == "min-latency":
+                    area_cap = min(self.cap, self.config.target_area) if self.config.target_area is not None else self.cap
+                    feasible = eligible and self.is_feasible(result)
+                    if not self.is_feasible(self.best):
+                        improved = feasible
+                    elif self.config.goal == "min-latency":
                         improved = feasible and (self.best is None or result["latency"] < self.best["latency"] or (result["latency"] == self.best["latency"] and result["resources"] < self.best["resources"]))
                     elif self.config.goal == "min-area":
                         latency_ok = (self.config.target_latency is None or result["latency"] <= self.config.target_latency)
@@ -242,8 +374,8 @@ class Controller:
                         else:
                             improved = feasible and (result["resources"] < self.best["resources"] or (result["resources"] == self.best["resources"] and result["latency"] < self.best["latency"]))
                     elif self.config.goal == "min-delay":
-                        delay = result.get("effective_delay") or result["latency"]
-                        best_delay = (self.best.get("effective_delay") or self.best["latency"]) if self.best else float("inf")
+                        delay = result.get("effective_delay") if result.get("effective_delay") is not None else float("inf")
+                        best_delay = (self.best.get("effective_delay") if self.best.get("effective_delay") is not None else float("inf")) if self.best else float("inf")
                         improved = feasible and (
                             self.best is None
                             or delay < best_delay
@@ -275,10 +407,11 @@ class Controller:
                         self.data["status"] = "infrastructure_failed"
                         break
                     if not feasible:
-                        failure = {"kind": "resource_cap_exceeded" if eligible else "evaluation_failed",
-                                   "evaluation": result, "resource_cap": self.cap}
-                        if eligible:
-                            failure["excess_resources"] = result["resources"] - self.cap
+                        kind = ("resource_cap_exceeded" if result.get("resources", 0) > area_cap else "constraint_not_met") if eligible else "evaluation_failed"
+                        failure = {"kind": kind, "evaluation": result, "resource_cap": area_cap,
+                                   "target_latency": self.config.target_latency, "goal": self.config.goal}
+                        if eligible and result["resources"] > area_cap:
+                            failure["excess_resources"] = result["resources"] - area_cap
                         attempt.update(repairable=True, feedback=failure)
                         self.checkpoint()  # Preserve failure evidence if diagnosis cannot finish.
                         try:
@@ -306,6 +439,9 @@ class Controller:
                 self.checkpoint()
             if self.data["status"] == "running":
                 self.data["status"] = "completed"
+        except SessionControl as control:
+            reason = "user_" + str(control)
+            self.data["status"] = "paused" if str(control) == "pause" else "stopped"
         except BudgetExceededError as error:
             reason = str(error)
             self.data["status"] = "budget_stopped" if self.best else "setup_failed"
@@ -318,7 +454,7 @@ class Controller:
             self.data["status"] = "run_failed"
         finally:
             self.data.update(termination_reason=reason, frozen_at=now(),
-                             wall_seconds=time.monotonic()-started)
+                             wall_seconds=self.previous_seconds + time.monotonic()-started)
             self.checkpoint()
             self.data["selection_digest"] = digest(self.data)
             write_json(self.root / "run.json", self.data)
