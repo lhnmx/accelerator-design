@@ -731,3 +731,20 @@ history. A real no-API sweep comparison at N=16,32,64 produced matching plan/run
 manifest identities and all three selections passed held-out simulation.
 Evidence: `build/continued-validation/provenance-tests.xml` and
 `build/provenance-validation/`.
+
+## Atomic final record publication (2026-12-01)
+
+Finalization previously published `frozen_at` before a second write added the
+selection digest. A process exit between those writes left an apparently final
+record that failed integrity verification. Final status, cumulative accounting,
+selected design and digest now become visible in one atomic publication under
+the control lock. Later checkpoints reject an already finalized controller.
+
+Validation: 175 software methods and 97 subtests passed. A real subprocess exits
+immediately after its first final publication; the resulting record verifies and
+passes continuation preflight. Fault injection also checks that a failed final
+write leaves an unfinished checkpoint and that later checkpoint attempts cannot
+rewrite a finalized file. Existing concurrent Pause/Stop tests still pass. A real
+CLI hardware sweep completed with a valid final digest and zero API spending.
+Evidence: `build/continued-validation/atomic-finalization-tests.xml` and
+`build/finalization-validation/atomic-final/run.json`.

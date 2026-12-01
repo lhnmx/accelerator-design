@@ -196,7 +196,11 @@ class Controller:
         return candidate_feasible(result, self.cap, target_area=self.config.target_area,
                                   target_latency=self.config.target_latency, goal=self.config.goal)
 
-    def checkpoint(self):
+    def checkpoint(self, *, finalize=False):
+        if self.data.get('selection_digest') or self.data.get('frozen_at') and not finalize:
+            raise ValueError('Cannot checkpoint an already finalized run')
+        if finalize and not self.data.get('frozen_at'):
+            raise ValueError('Cannot finalize an unfinished run')
         self.data["selected"] = self.best
         self.data["resource_cap"] = self.cap
         self.data["effective_resource_cap"] = min(self.cap, self.config.target_area) if self.cap and self.config.target_area is not None else self.cap
@@ -215,6 +219,8 @@ class Controller:
             "segment_distinct_evaluated": segment_distinct,
             "minimum": self.minimum_distinct(), "minimum_met": segment_distinct >= self.minimum_distinct(),
             "patience": self.config.patience, "feasible": self.is_feasible(self.best) if self.cap else False}
+        if finalize:
+            self.data['selection_digest'] = digest(self.data)
         write_json(self.root / "run.json", self.data)
 
     def set_phase(self, phase, detail=None):
@@ -541,9 +547,7 @@ class Controller:
                 self.data.update(termination_reason=reason, frozen_at=now(),
                                  wall_seconds=self.previous_seconds + time.monotonic()-self.started_monotonic,
                                  wall_time_policy='includes-initialization-v2')
-                self.checkpoint()
-                self.data["selection_digest"] = digest(self.data)
-                write_json(self.root / "run.json", self.data)
+                self.checkpoint(finalize=True)
         if interrupted:
             raise KeyboardInterrupt
         return self.data
