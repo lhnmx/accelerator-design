@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .core.controller import candidate_feasible, now
 from .core.records import CandidateStore, digest, write_json, write_json_exclusive
+from .core.provenance import verify_implementation
 from .tools.evaluator import Evaluator
 from .tools.process import ToolRunner
 
@@ -74,10 +75,17 @@ def freeze_manifest(root, runs, planned):
     common_models = None
     common_policy = None
     common_spaces = {}
+    implementations = []
     run_ids = set()
     for path, expected in zip(runs, planned):
         data = json.loads(Path(path).read_text())
         verify_run(data)
+        implementation = data.get('implementation')
+        if implementation is not None:
+            verify_implementation(implementation)
+        if implementations and implementation != implementations[0]:
+            raise ValueError('Comparison implementations and runtime versions must match')
+        implementations.append(implementation)
         if data['run_id'] in run_ids:
             raise ValueError("Comparison run identities must be unique")
         run_ids.add(data['run_id'])
@@ -110,7 +118,9 @@ def freeze_manifest(root, runs, planned):
             common_models = inference
         entries.append({"run": str(Path(path).resolve()), "selection_digest": data["selection_digest"],
                         "scheduled": expected})
-    manifest = {"frozen_at": now(), "runs": entries}
+    manifest = {"frozen_at": now(), "runs": entries,
+                "implementation": implementations[0],
+                "implementation_verified": implementations[0] is not None}
     manifest["digest"] = digest(manifest)
     path = root / "selection_manifest.json"
     if path.exists():

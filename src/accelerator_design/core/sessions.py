@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .records import digest
 from .llm import TokenRecord, TokenUsage
+from .provenance import implementation_identity, verify_implementation
 from ..tools.evaluator import evaluation_fingerprint
 
 
@@ -32,6 +33,10 @@ def load_previous(path):
         raise ValueError("Only intact, finalized session segments can be continued")
     if data.get("schema") != 2 or not data.get("cli_arguments"):
         raise ValueError("Legacy runs cannot be resumed; start a new session")
+    if data.get('implementation') is not None:
+        verify_implementation(data['implementation'])
+        if data['implementation'] != implementation_identity():
+            raise ValueError('Agent or controller implementation changed; start a new session')
     if data["status"] not in ("paused", "completed", "budget_stopped"):
         raise ValueError("Only paused, completed or budget-stopped sessions can continue")
     issue = continuation_budget_issue(data)

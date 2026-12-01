@@ -87,6 +87,9 @@ retains that accounting and marks the unfinished run interrupted. Unknown usage
 remains reserved; an interrupted checkpoint cannot be continued automatically.
 Old runs remain viewable, but legacy runs cannot be continued. Final comparison
 and held-out experiment records are never used as adaptive continuation input.
+New sessions also record the implementation version. After changing the agent,
+controller, or runtime dependencies, an identified session requires a fresh run;
+the dashboard explains the mismatch before launching work.
 
 New AI sessions default to 100,000 tokens. Supported GPT-4o/4.1 models use strict
 role schemas to constrain architecture enums and exact signed input-vector

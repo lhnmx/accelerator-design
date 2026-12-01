@@ -21,6 +21,7 @@ from ..agents.methods import SweepMethod
 from .llm import BudgetExceededError
 from .control import control_lock, requested_control
 from .records import CandidateStore, digest, write_json
+from .provenance import implementation_identity
 
 
 class SessionControl(Exception):
@@ -84,6 +85,9 @@ class RunConfig:
 class Controller:
     def __init__(self, root, evaluator, method, config, tracker=None, previous=None, *, started_monotonic=None):
         self.started_monotonic = time.monotonic() if started_monotonic is None else started_monotonic
+        implementation = implementation_identity()
+        if previous and previous.get('implementation') and previous['implementation'] != implementation:
+            raise ValueError('Agent or controller implementation changed; start a new session')
         self.root = Path(root).resolve()
         # Every segment has its own directory; finalized parents remain immutable.
         self.root.mkdir(parents=True, exist_ok=False)
@@ -109,6 +113,7 @@ class Controller:
         self.best = None
         self.cap = None
         self.data = {"schema": 2, "run_id": self.root.name, "started_at": now(),
+                     "implementation": implementation if not previous or previous.get('implementation') else None,
                      "config": asdict(config), "config_hash": digest(asdict(config)),
                      "search_space": {"type": "trusted_architecture_template", "lanes": legal_lanes(config.length),
                                       "template_hash": digest(render(1)), "space_hash": self.space_hash,
@@ -116,6 +121,9 @@ class Controller:
                                       "proposal_policy": "agents-skip-evaluated-rtl-v1"},
                      "status": "running", "attempts": self.records, "baseline": None,
                      "selected": None, "termination_reason": None}
+        if self.data['implementation'] is None:
+            # A new segment cannot retroactively attest unversioned parent work.
+            self.data['segment_implementation'] = implementation
 
         self.data["session_id"] = previous.get("session_id", previous["run_id"]) if previous else self.root.name
         self.data["parent_run_id"] = previous["run_id"] if previous else None

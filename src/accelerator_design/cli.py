@@ -14,6 +14,7 @@ from .agents.methods import AgentMethod, ScriptedMethod, SweepMethod
 from .core.controller import Controller, RunConfig
 from .core.llm import BudgetExceededError, BudgetTracker, LLMService
 from .core.records import digest, write_json, write_json_exclusive
+from .core.provenance import implementation_identity
 from .core.sessions import load_previous, restore_usage, revised_limits, continuation_attempt_limit
 from .experiments import freeze_manifest, heldout, summarize
 from .tools.evaluator import EvaluationConfig, Evaluator
@@ -109,8 +110,10 @@ def validate_live(args, methods, model_runs):
             raise ValueError("Sum of per-run dollar caps exceeds the authorized comparison limit")
 
 
-def execute_run(args, root, method, length, seed, previous=None):
+def execute_run(args, root, method, length, seed, previous=None, *, expected_implementation=None):
     started_monotonic = time.monotonic()
+    if expected_implementation is not None and implementation_identity() != expected_implementation:
+        raise ValueError('Implementation changed during comparison; no new run was started')
     goal = getattr(args, "goal", "min-latency")
     prompt = getattr(args, "prompt", None)
     target_latency = getattr(args, "target_latency", None)
@@ -140,6 +143,8 @@ def execute_run(args, root, method, length, seed, previous=None):
                           ToolRunner(args.wall_seconds, args.tool_calls))
     controller = Controller(root, evaluator, strategy, config, tracker, previous,
                             started_monotonic=started_monotonic)
+    if expected_implementation is not None and controller.data['implementation'] != expected_implementation:
+        raise ValueError('Implementation changed during initialization; no model calls were started')
     controller.data["cli_arguments"] = {k: str(v) if isinstance(v, Path) else v
                                         for k, v in vars(args).items() if k not in ("resume", "run_id", "resume_token_limit", "resume_dollar_limit")}
     controller.data["evaluation_settings"] = asdict(evaluator.config)
@@ -237,12 +242,17 @@ def main(argv=None):
                     runs.append(run_root / "run.json")
         frozen = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()
                   if k != "heldout_seed"}
-        plan = {"scheduled": planned, "settings": frozen, "created_before_runs": True}
+        implementation = implementation_identity()
+        plan = {"scheduled": planned, "settings": frozen, "created_before_runs": True,
+                "implementation": implementation}
         plan["digest"] = digest(plan)
         write_json(root / "plan.json", plan)
         for run_path, spec in zip(runs, planned):
             repetition = int(run_path.parent.name.split("-r")[1].split("-")[0])
-            execute_run(args, run_path.parent, spec["method"], spec["length"], args.seed+repetition)
+            execute_run(args, run_path.parent, spec["method"], spec["length"], args.seed+repetition,
+                        expected_implementation=implementation)
+        if implementation_identity() != implementation:
+            raise ValueError('Implementation changed during comparison; held-out evaluation was not started')
         manifest = freeze_manifest(root, runs, planned)
         heldout_seed = args.heldout_seed if args.heldout_seed is not None else secrets.randbits(63)
         while heldout_seed in range(args.seed, args.seed + args.repetitions):

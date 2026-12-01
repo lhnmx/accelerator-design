@@ -707,3 +707,27 @@ setup time across continuation with a long idle interval. Two real CLI sweep
 segments completed and retained their linked history. No paid calls were needed
 for this fix. Evidence: `build/continued-validation/session-wall-tests.xml` and
 `build/wall-validation/{first,second}/run.json`.
+
+## Experiment source identity (2026-12-01)
+
+New run records identify the Python package source and the Python, OpenAI SDK
+and tokenizer versions. Paths are relative to the package, and credentials,
+environment files and generated artifacts are excluded. Comparison plans freeze
+this identity before any runs; a source/runtime change prevents the next run or
+held-out phase from starting. Selection freeze rejects mixed identities, including
+a mixture of identified and unversioned runs, before claiming any selections.
+
+Continuation checks an identified parent's implementation before claiming or
+evaluating a child. Existing unversioned records keep their prior compatibility
+checks; continuing one records the current segment identity without pretending
+to verify the implementation of its earlier history. Entirely unversioned
+historical comparisons remain readable and explicitly mark source verification
+unavailable.
+
+Validation: 172 software methods and 97 subtests passed. Coverage includes
+path-independent identities, exclusion of credentials/artifacts, source drift
+between runs, mixed and corrupt identities, continuation admission and legacy
+history. A real no-API sweep comparison at N=16,32,64 produced matching plan/run/
+manifest identities and all three selections passed held-out simulation.
+Evidence: `build/continued-validation/provenance-tests.xml` and
+`build/provenance-validation/`.
