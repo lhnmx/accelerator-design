@@ -832,3 +832,18 @@ Validation: 195 software methods with 111 subtests passed. Ten existing historic
 comparisons passed the new consistency checks without rewriting their evidence.
 Evidence: `build/continued-validation/heldout-integrity-tests.xml` and
 `build/continued-validation/historical-heldout-audit.json`.
+
+The programmatic held-out entry point also rejects any development seed and
+changed evaluation settings before reserving its one-shot output or starting an
+evaluator. A corrected configuration can therefore still run. Reports compare
+measured settings, vector length and transaction interval with frozen evidence;
+legacy passes lacking measured settings explicitly set
+`heldout_settings_verified` to false. This flag describes available passing
+outcomes and is separate from completeness and the scheduled denominator.
+
+Validation: 198 software methods with 118 subtests passed. Regressions reproduced
+seed reuse, reduced test counts, changed cycle limits and inconsistent measured
+metadata before the fix. All ten historical comparisons retain their outcome
+counts; eight verify passing settings, one has legacy missing metadata and one
+has no passing outcomes. Evidence: `build/continued-validation/heldout-settings-tests.xml`
+and `build/continued-validation/historical-heldout-settings-audit.json`.

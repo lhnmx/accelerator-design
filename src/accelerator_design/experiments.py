@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import statistics
 from collections import Counter, defaultdict
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .core.controller import candidate_feasible, now
@@ -60,7 +60,23 @@ def _heldout_integrity(value, expected_schema=None):
     return 'verified'
 
 
-def _validate_heldout_outcome(outcome, run):
+def _development_settings(run):
+    return run.get('evaluation_settings') or (run.get('baseline') or {}).get('evaluation_settings')
+
+
+def _validate_heldout_settings(run, settings, seed):
+    development = _development_settings(run)
+    if type(seed) is not int or development and seed == development.get('seed'):
+        raise ValueError('Held-out seed must be an integer distinct from every development seed')
+    if development is None:
+        return False
+    expected = dict(development, seed=seed, length=run['config']['length'])
+    if settings != expected:
+        raise ValueError('Held-out test settings differ from the frozen development contract')
+    return True
+
+
+def _validate_heldout_outcome(outcome, run, seed, *, allow_legacy_missing_settings=False):
     if (outcome.get('method') != run['config']['method']
             or outcome.get('length') != run['config']['length']
             or outcome.get('run_status') != run['status']):
@@ -74,9 +90,19 @@ def _validate_heldout_outcome(outcome, run):
             or result.get('candidate_hash') != selected['candidate_hash']
             or type(result.get('latency')) is not int
             or result['latency'] != selected['latency']
+            or type(result.get('interval')) is not int
+            or result['interval'] != selected['interval']
+            or result['interval'] != result['latency'] + 1
             or result.get('tool_versions') != selected.get('tool_versions')
             or result.get('supplemental_hash') != digest([])):
         raise ValueError('Held-out pass contradicts its measured evidence')
+    settings = result.get('evaluation_settings')
+    if settings is None and allow_legacy_missing_settings:
+        return False
+    verified = _validate_heldout_settings(run, settings, seed)
+    if verified and result.get('length') != run['config']['length']:
+        raise ValueError('Held-out length contradicts its measured evidence')
+    return verified
 
 
 def _claim_selections(entries, manifest_path, manifest_digest, *, allow_existing=False):
@@ -211,6 +237,10 @@ def heldout(manifest_path, base_config, seed, evaluator_factory=Evaluator):
     # Validate the whole set before exposing any held-out information.
     manifest, loaded = protect_frozen_runs(path)
     claimed = manifest['digest']
+    # Reject configuration mistakes before reserving the one-shot evaluation.
+    for _, run in loaded:
+        config = replace(base_config, length=run['config']['length'], seed=seed)
+        _validate_heldout_settings(run, asdict(config), seed)
     # Reserve before entering even the first evaluator: concurrent calls or a
     # crash during that call must not authorize a second held-out run.
     try:
@@ -238,7 +268,7 @@ def heldout(manifest_path, base_config, seed, evaluator_factory=Evaluator):
                     outcome["status"] = "latency_changed"
                 if result.get("tool_versions") != selected.get("tool_versions"):
                     outcome["status"] = "tool_versions_changed"
-                _validate_heldout_outcome(outcome, run)
+                _validate_heldout_outcome(outcome, run, seed)
             except Exception as error:
                 outcome.update(status="heldout_error", error=str(error))
         outcomes.append(outcome)
@@ -278,8 +308,16 @@ def summarize(manifest_path, outcomes_path):
     if (set(outcomes) - set(source_runs)
             or evaluation['complete'] and set(outcomes) != set(source_runs)):
         raise ValueError('Held-out outcome set does not match the scheduled source runs')
-    for run_id, outcome in outcomes.items():
-        _validate_heldout_outcome(outcome, source_runs[run_id])
+    checked_settings = [
+        _validate_heldout_outcome(outcome, source_runs[run_id], evaluation['seed'],
+                                 allow_legacy_missing_settings=manifest.get('heldout_schema', 1) < 2)
+        for run_id, outcome in outcomes.items()]
+    checked_settings = [value for value in checked_settings if value is not None]
+    # Even a partial report cannot reuse any scheduled development seed.
+    for run in source_runs.values():
+        settings = _development_settings(run)
+        expected = dict(settings, seed=evaluation['seed']) if settings else None
+        _validate_heldout_settings(run, expected, evaluation['seed'])
     rows = []
     for (method, length), runs in sorted(groups.items()):
         valid = []
@@ -316,6 +354,7 @@ def summarize(manifest_path, outcomes_path):
                      "tool_calls": stats([r["tool_calls"] for r in runs if r["tool_calls"] is not None]),
                      "failed_attempts": sum(not a.get("feasible", False) for r in runs for a in r["attempts"])})
     return {"rows": rows, "complete_heldout": evaluation["complete"], "heldout_integrity": integrity,
+            "heldout_settings_verified": bool(checked_settings) and all(checked_settings),
             "reported_model_identity": reported_model_identity(
                 record for runs in groups.values() for run in runs
                 for record in run.get('usage', {}).get('records', [])),

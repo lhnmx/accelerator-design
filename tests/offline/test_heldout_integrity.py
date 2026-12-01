@@ -1,6 +1,7 @@
 """A held-out summary must agree with its complete, identified evidence."""
 import copy
 import json
+from dataclasses import asdict, replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +11,15 @@ from accelerator_design.core.records import digest, write_json
 from accelerator_design.experiments import freeze_manifest, heldout, summarize
 from accelerator_design.tools.evaluator import EvaluationConfig
 from test_pipeline import FakeEvaluator, SequenceMethod
+
+
+class SettingsEvaluator(FakeEvaluator):
+    """Offline evidence metadata fixture; no claim of hardware execution."""
+    def evaluate(self, *args, **kwargs):
+        result = super().evaluate(*args, **kwargs)
+        result.update(evaluation_settings=asdict(self.config), length=self.config.length,
+                      suite_hash=digest({'fake_suite': self.config.seed}))
+        return result
 
 
 class HeldoutIntegrityTests(unittest.TestCase):
@@ -113,3 +123,60 @@ class HeldoutIntegrityTests(unittest.TestCase):
         self.save(value,resign=False)
         with self.assertRaisesRegex(ValueError,'Held-out integrity'):
             summarize(self.manifest,self.outcomes)
+
+    def settings_manifest(self, name='settings'):
+        root = self.root/name
+        evaluator = SettingsEvaluator()
+        controller = Controller(root/'run', evaluator, SequenceMethod([2]),
+                                RunConfig('test', candidate_limit=1))
+        controller.data['evaluation_settings'] = asdict(evaluator.config)
+        controller.run()
+        return freeze_manifest(root/'report', [controller.root/'run.json'],
+                               [{'method': 'sweep', 'length': 16}])
+
+    def test_reused_seed_and_changed_test_settings_rejected_before_evaluation(self):
+        for name, config, seed in [('seed', EvaluationConfig(), 2026),
+                                   ('cases', EvaluationConfig(random_cases=1), 9),
+                                   ('cycles', EvaluationConfig(cycle_limit=10), 9)]:
+            with self.subTest(case=name):
+                manifest = self.settings_manifest(name)
+                calls = []
+                def evaluator(*args):
+                    calls.append(args)
+                    return SettingsEvaluator(*args)
+                with self.assertRaisesRegex(ValueError, 'Held-out.*(seed|settings)'):
+                    heldout(manifest, config, seed, evaluator)
+                self.assertEqual(calls, [])
+                self.assertFalse((manifest.parent/'heldout.json').exists())
+                output = heldout(manifest, EvaluationConfig(), 9, SettingsEvaluator)
+                self.assertTrue(summarize(manifest, output)['complete_heldout'])
+
+    def test_summary_checks_measured_test_settings_and_interval(self):
+        manifest = self.settings_manifest()
+        output = heldout(manifest, EvaluationConfig(), 9, SettingsEvaluator)
+        original = json.loads(output.read_text())
+        for field, value in [('interval', 100), ('length', 64),
+                             ('evaluation_settings', None),
+                             ('evaluation_settings', asdict(replace(EvaluationConfig(), seed=2026)))]:
+            with self.subTest(field=field):
+                changed = copy.deepcopy(original)
+                changed['outcomes'][0]['result'][field] = value
+                changed.pop('digest'); changed['digest'] = digest(changed)
+                write_json(output, changed)
+                with self.assertRaisesRegex(ValueError, 'Held-out.*(evidence|settings)'):
+                    summarize(manifest, output)
+
+    def test_legacy_missing_measured_settings_remain_explicitly_unverified(self):
+        manifest = self.settings_manifest()
+        output = heldout(manifest, EvaluationConfig(), 9, SettingsEvaluator)
+        value = json.loads(manifest.read_text())
+        value.pop('heldout_schema'); value.pop('digest'); value['digest'] = digest(value)
+        write_json(manifest, value)
+        outcomes = json.loads(output.read_text())
+        outcomes.pop('schema'); outcomes.pop('digest')
+        outcomes['manifest_digest'] = value['digest']
+        outcomes['outcomes'][0]['result'].pop('evaluation_settings')
+        write_json(output, outcomes)
+        report = summarize(manifest, output)
+        self.assertEqual(report['rows'][0]['heldout_valid'], 1)
+        self.assertFalse(report['heldout_settings_verified'])
