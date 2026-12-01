@@ -812,3 +812,23 @@ reported models under one requested alias, changes within a run, early compariso
 termination, matching manifest/report evidence, missing legacy metadata and
 transport-only reservations. Evidence:
 `build/continued-validation/model-identity-tests.xml`.
+
+## Held-out evidence integrity (2026-12-01)
+
+New held-out files carry a content digest, including partial checkpoints. Their
+frozen manifest requires that schema, so removing integrity metadata cannot
+silently downgrade a new comparison. Summaries check source identities, reject
+unknown outcomes and incomplete sets marked complete, and require every claimed
+pass to agree with the measured status, candidate hash, latency, tool versions
+and empty supplemental test suite. A contradictory evaluator response is recorded
+as a failed outcome. Partial reports retain all scheduled runs in the denominator.
+
+Older files remain readable and explicitly report `legacy_unverified` for digest
+integrity; their outcome identities and measured evidence are still checked.
+These digests detect content changes, not authorship or malicious replacement of
+both an artifact and its digest.
+
+Validation: 195 software methods with 111 subtests passed. Ten existing historical
+comparisons passed the new consistency checks without rewriting their evidence.
+Evidence: `build/continued-validation/heldout-integrity-tests.xml` and
+`build/continued-validation/historical-heldout-audit.json`.

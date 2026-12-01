@@ -42,6 +42,43 @@ def reported_model_identity(records):
             'unidentified_responses': unidentified}
 
 
+def _heldout_snapshot(value):
+    snapshot = dict(value, schema=2)
+    snapshot['digest'] = digest(snapshot)
+    return snapshot
+
+
+def _heldout_integrity(value, expected_schema=None):
+    if expected_schema not in (None, 1, 2) or expected_schema == 2 and value.get('schema') != 2:
+        raise ValueError('Held-out integrity schema does not match the frozen manifest')
+    if value.get('schema', 1) == 1 and 'digest' not in value:
+        return 'legacy_unverified'
+    unsigned = dict(value)
+    claimed = unsigned.pop('digest', None)
+    if value.get('schema') != 2 or digest(unsigned) != claimed:
+        raise ValueError('Held-out integrity verification failed')
+    return 'verified'
+
+
+def _validate_heldout_outcome(outcome, run):
+    if (outcome.get('method') != run['config']['method']
+            or outcome.get('length') != run['config']['length']
+            or outcome.get('run_status') != run['status']):
+        raise ValueError('Held-out outcome identity does not match its source run')
+    if outcome.get('status') != 'pass':
+        return
+    selected = run.get('selected')
+    result = outcome.get('result')
+    if (not selected or not isinstance(result, dict) or result.get('status') != 'pass'
+            or outcome.get('selected_hash') != selected['candidate_hash']
+            or result.get('candidate_hash') != selected['candidate_hash']
+            or type(result.get('latency')) is not int
+            or result['latency'] != selected['latency']
+            or result.get('tool_versions') != selected.get('tool_versions')
+            or result.get('supplemental_hash') != digest([])):
+        raise ValueError('Held-out pass contradicts its measured evidence')
+
+
 def _claim_selections(entries, manifest_path, manifest_digest, *, allow_existing=False):
     """Share the exclusive continuation claim so a session can never branch after freeze."""
     created = []
@@ -145,6 +182,7 @@ def freeze_manifest(root, runs, planned):
     if reported_identity['status'] == 'mixed':
         raise ValueError('Provider-reported model identities differ; refuse to freeze a mixed-model comparison')
     manifest = {"frozen_at": now(), "runs": entries,
+                "heldout_schema": 2,
                 "reported_model_identity": reported_identity,
                 "implementation": implementations[0],
                 "implementation_verified": implementations[0] is not None}
@@ -176,8 +214,8 @@ def heldout(manifest_path, base_config, seed, evaluator_factory=Evaluator):
     # Reserve before entering even the first evaluator: concurrent calls or a
     # crash during that call must not authorize a second held-out run.
     try:
-        write_json_exclusive(output, {"manifest_digest": claimed, "started_after": manifest['frozen_at'],
-                                      "seed": seed, "outcomes": [], "complete": False})
+        write_json_exclusive(output, _heldout_snapshot({"manifest_digest": claimed, "started_after": manifest['frozen_at'],
+                                      "seed": seed, "outcomes": [], "complete": False}))
     except FileExistsError as error:
         raise ValueError("Held-out outcomes already exist; no adaptive reruns") from error
     outcomes = []
@@ -200,13 +238,14 @@ def heldout(manifest_path, base_config, seed, evaluator_factory=Evaluator):
                     outcome["status"] = "latency_changed"
                 if result.get("tool_versions") != selected.get("tool_versions"):
                     outcome["status"] = "tool_versions_changed"
+                _validate_heldout_outcome(outcome, run)
             except Exception as error:
                 outcome.update(status="heldout_error", error=str(error))
         outcomes.append(outcome)
         # Partial held-out evidence blocks automatic retries too.
-        write_json(output, {"manifest_digest": claimed, "started_after": manifest["frozen_at"],
+        write_json(output, _heldout_snapshot({"manifest_digest": claimed, "started_after": manifest["frozen_at"],
                             "evaluated_at": now(), "seed": seed, "outcomes": outcomes,
-                            "complete": len(outcomes) == len(loaded)})
+                            "complete": len(outcomes) == len(loaded)}))
     return output
 
 
@@ -217,18 +256,30 @@ def summarize(manifest_path, outcomes_path):
     signature = unsigned.pop("digest")
     if digest(unsigned) != signature:
         raise ValueError("Selection manifest integrity failure")
+    integrity = _heldout_integrity(evaluation, manifest.get('heldout_schema'))
+    if type(evaluation.get('complete')) is not bool:
+        raise ValueError('Held-out completeness must be a boolean')
     if evaluation["manifest_digest"] != manifest["digest"]:
         raise ValueError("Held-out results belong to another comparison")
     outcomes = {o["run_id"]: o for o in evaluation["outcomes"]}
     if len(outcomes) != len(evaluation['outcomes']):
         raise ValueError("Duplicate held-out outcomes")
     groups = defaultdict(list)
+    source_runs = {}
     for entry in manifest["runs"]:
         run = json.loads(Path(entry["run"]).read_text())
         verify_run(run)
         if run["selection_digest"] != entry["selection_digest"]:
             raise ValueError("Modified selection")
+        if run['run_id'] in source_runs:
+            raise ValueError('Duplicate source run identity')
+        source_runs[run['run_id']] = run
         groups[(run["config"]["method"], run["config"]["length"])].append(run)
+    if (set(outcomes) - set(source_runs)
+            or evaluation['complete'] and set(outcomes) != set(source_runs)):
+        raise ValueError('Held-out outcome set does not match the scheduled source runs')
+    for run_id, outcome in outcomes.items():
+        _validate_heldout_outcome(outcome, source_runs[run_id])
     rows = []
     for (method, length), runs in sorted(groups.items()):
         valid = []
@@ -264,7 +315,7 @@ def summarize(manifest_path, outcomes_path):
                      "wall_seconds": stats([r["wall_seconds"] for r in runs]),
                      "tool_calls": stats([r["tool_calls"] for r in runs if r["tool_calls"] is not None]),
                      "failed_attempts": sum(not a.get("feasible", False) for r in runs for a in r["attempts"])})
-    return {"rows": rows, "complete_heldout": evaluation["complete"],
+    return {"rows": rows, "complete_heldout": evaluation["complete"], "heldout_integrity": integrity,
             "reported_model_identity": reported_model_identity(
                 record for runs in groups.values() for run in runs
                 for record in run.get('usage', {}).get('records', [])),
