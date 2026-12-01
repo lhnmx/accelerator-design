@@ -544,7 +544,7 @@ function buildChipSvg(c, ch) {
     <circle cx="60" cy="38" r="5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1" />
     <rect x="86" y="34" width="566" height="192" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
     <rect x="86" y="34" width="566" height="192" rx="8" fill="url(#die-grid)" />
-    <text x="96" y="48" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">SILICON DIE · DOT_PRODUCT · ${lanes}L-${topo.toUpperCase()}</text>
+    <text x="96" y="48" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">RTL SCHEMATIC · DOT_PRODUCT · ${lanes}L-${topo.toUpperCase()}</text>
   `;
 
   // Block 1: Input Buffer (x: 98..194)
@@ -668,7 +668,7 @@ function buildChipSvg(c, ch) {
 }
 
 // -------------------------------------------------------------
-// Visual Trade-off Chart (Cycles vs. Gates + Pareto + Tooltip)
+// Visual Trade-off Chart (Cycles vs. Cells + Pareto + Tooltip)
 // -------------------------------------------------------------
 function renderTradeoffChart(run) {
   const svg = el("tradeoff-svg");
@@ -720,7 +720,7 @@ function renderTradeoffChart(run) {
     <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
     <line x1="${capX}" y1="${padT}" x2="${capX}" y2="${padT + H}" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 3" />
     <text x="${capX - 4}" y="${padT + 10}" text-anchor="end" font-size="9" font-family="JetBrains Mono, monospace" fill="#ef4444">Cap ${cap == null ? "pending" : cap.toLocaleString()}</text>
-    <text x="${padL + W / 2}" y="145" text-anchor="middle" font-size="9" fill="#64748b">Chip Size (Gates) →</text>
+    <text x="${padL + W / 2}" y="145" text-anchor="middle" font-size="9" fill="#64748b">Generic cells →</text>
     <text x="10" y="${padT + H / 2}" text-anchor="middle" font-size="9" fill="#64748b" transform="rotate(-90 10 ${padT + H / 2})">Cycles</text>
   `;
 
