@@ -10,6 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from accelerator_design.tools.process import ToolError, ToolRunner
 
 
 class CountingResult(unittest.TextTestResult):
@@ -31,6 +32,26 @@ def hardware_validated(result):
     return result.wasSuccessful() and not result.skipped and result.passed > 0
 
 
+def tool_versions(executables, output):
+    """Keep bounded version probes and diagnostics alongside the validation."""
+    output.mkdir(parents=True, exist_ok=True)
+    runner = ToolRunner(seconds=15, max_calls=3)
+    versions = {}
+    for name, executable in executables.items():
+        if executable is None:
+            versions[name] = {"status": "missing", "version": None}
+            continue
+        try:
+            text = runner.run([executable, "-V"], output, 5, "version_" + name,
+                              max_log_bytes=65536)
+            lines = text.strip().splitlines()
+            versions[name] = {"status": "reported" if lines else "unavailable",
+                              "version": lines[0] if lines else None}
+        except ToolError as error:
+            versions[name] = {"status": error.status, "version": None}
+    return versions
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--team", required=True)
@@ -49,12 +70,15 @@ def main():
         results[name] = suite_summary(result)
         success = success and result.wasSuccessful()
     hardware = hardware_validated(result)
+    output = ROOT / "build" / args.team / "validation.json"
+    executables = {name: shutil.which(name) for name in ("iverilog", "vvp", "yosys")}
     report = {"python": platform.python_version(), "suites": results,
+              "platform": {"system": platform.system(), "machine": platform.machine()},
               "hardware_validated": hardware,
-              "tools": {name: shutil.which(name) for name in ("iverilog", "vvp", "yosys")},
+              "tools": executables,
+              "tool_versions": tool_versions(executables, output.parent / "tool-versions"),
               "status": "pass" if success and hardware else "offline_only" if success else "fail",
               "live_model_calls": 0}
-    output = ROOT / "build" / args.team / "validation.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n")
     print("Validation:", output)

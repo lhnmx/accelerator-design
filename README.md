@@ -18,6 +18,10 @@ cycle latency in this sample.
 The separate [27-run objective comparison](docs/experiments/2026-12-01-goal-coverage.md)
 tests minimum cells, cycles × depth and cycles × cells at N=16. It preserves one
 failed single-agent run in the denominator: 26 of 27 selections were valid.
+After adding explicit action choices and rejection feedback, a separate
+[six-run live validation](docs/experiments/2026-12-01-recovery-validation.md)
+passed all held-out selections. It is a compatibility check, not evidence that
+the change improves success rates.
 
 ## Setup
 
@@ -67,8 +71,8 @@ uv run accelerator-design run --team demo --method sweep --candidates 6
 The **Validate** GitHub Actions workflow runs the dashboard checks plus all Python
 and Icarus/Yosys tests on pushes to `master` and pull requests. It installs the
 locked dependencies, uses no API credentials, and requires hardware tests to run
-instead of accepting skipped integration checks. The log includes the tool paths,
-Python version, test counts and validation summary. Synthesis measurements can
+instead of accepting skipped integration checks. The log includes the tool paths
+and versions, platform, Python version, test counts and validation summary. Synthesis measurements can
 differ across installed Yosys versions; CI checks behavior and repeatability,
 not equality with the published macOS experiment measurements.
 
