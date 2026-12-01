@@ -64,6 +64,14 @@ uv run pytest tests/integration             # Requires Icarus and Yosys
 uv run accelerator-design run --team demo --method sweep --candidates 6
 ```
 
+The **Validate** GitHub Actions workflow runs the dashboard checks plus all Python
+and Icarus/Yosys tests on pushes to `master` and pull requests. It installs the
+locked dependencies, uses no API credentials, and requires hardware tests to run
+instead of accepting skipped integration checks. The log includes the tool paths,
+Python version, test counts and validation summary. Synthesis measurements can
+differ across installed Yosys versions; CI checks behavior and repeatability,
+not equality with the published macOS experiment measurements.
+
 ## Run and view
 
 From this repository:
