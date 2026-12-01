@@ -172,7 +172,10 @@ def main(argv=None):
     args = argparser.parse_args(argv)
     try:
         if args.command == 'report':
-            report = summarize(args.comparison/'selection_manifest.json', args.comparison/'heldout.json')
+            try:
+                report = summarize(args.comparison/'selection_manifest.json', args.comparison/'heldout.json')
+            except (KeyError, TypeError, AttributeError) as error:
+                raise ValueError('Malformed comparison evidence') from error
             if args.output is not None:
                 write_json_exclusive(args.output, report)
             print(json.dumps(report, indent=2))

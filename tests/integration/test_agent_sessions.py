@@ -44,9 +44,15 @@ class AgentSessionIntegrationTests(unittest.TestCase):
                         answer = {'action':'explore','parent':payload['best_hash'],'reason':'integration fixture'}
                     elif role == 'accelerator_designer':
                         lanes = (2,4,8)[len(proposals)]
-                        answer = {'lanes':lanes,'topology':'ripple','pipelined':False,
-                            'storage_mode':'shift','adder_type':'behavioral','hypothesis':'integration fixture'}
-                        proposals.append(answer)
+                        proposal = {'lanes':lanes,'topology':'ripple','pipelined':False,
+                                    'storage_mode':'shift','adder_type':'behavioral'}
+                        table = payload['untested_architectures']
+                        rows = [dict(zip(table['columns'], row)) for row in table['rows']]
+                        choice = next(row['choice'] for row in rows
+                                      if all(row[key] == value for key,value in proposal.items()))
+                        self.assertIn(choice, sent['response_format']['json_schema']['schema']['properties']['choice']['enum'])
+                        answer = {'choice':choice,'hypothesis':'integration fixture'}
+                        proposals.append(proposal)
                     elif role == 'accelerator_tester':
                         answer = {'cases':[{'a':[-128]*16,'b':[127]*16}], 'diagnosis':'signed extreme fixture'}
                     elif role == 'accelerator_benchmarker':
@@ -108,6 +114,8 @@ class AgentSessionIntegrationTests(unittest.TestCase):
                         self.assertEqual(parent.read_bytes(),before)
                         self.assertEqual(read_usage_journal(second_path.parent/'usage.json','second'),second['usage'])
                         self.assertEqual([a['result']['status'] for a in second['attempts']],['pass']*3)
+                        self.assertEqual([a['proposal'] for a in second['attempts']],
+                                         [dict(p,hypothesis='integration fixture') for p in proposals])
                         self.assertFalse(second['revalidation_pending'])
                         self.assertGreater(second['tool_calls'],first['tool_calls'])
                         with self.assertRaisesRegex(ValueError,'Only paused'):

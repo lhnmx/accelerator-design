@@ -84,3 +84,14 @@ class ReportCLITests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertIn('integrity', stderr.getvalue().lower())
         self.assertFalse(destination.exists())
+
+    def test_malformed_json_structure_reports_a_cli_error_without_a_traceback(self):
+        for value in ({}, [], None, {'runs':[]}):
+            with self.subTest(value=value):
+                self.manifest.write_text(json.dumps(value))
+                stderr = io.StringIO()
+                with redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+                    self.invoke()
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn('error:', stderr.getvalue())
+                self.assertNotIn('Traceback', stderr.getvalue())
