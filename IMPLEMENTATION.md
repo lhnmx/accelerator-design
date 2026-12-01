@@ -486,3 +486,20 @@ tool budget after validating the baseline and stopped at the first candidate,
 with the baseline retained. These checks made no paid model requests. Evidence:
 `build/continued-validation/failure-handling-tests.xml` and
 `build/continued-validation/hardware-failure-summary.json`.
+
+## Hardware subprocess deadline accounting (2026-12-01)
+
+The subprocess runner now distinguishes a command reaching its own timeout from
+the session exhausting its remaining wall time. Session exhaustion reports
+`wall_timeout`, which stops the controller without asking the model to diagnose
+or repair a global budget failure. Absolute deadlines include process startup;
+launching a child no longer grants additional time beyond either limit.
+
+Validation: 125 software test methods and 76 subtests passed, including real
+sleeping processes and delayed-startup checks for both deadlines. The delayed
+startup checks verify that the runner does not wait again once setup has used
+the available time. Evidence: `build/continued-validation/deadline-tests.xml`.
+All seven hardware integration methods and 232 subtests also passed; evidence:
+`build/continued-validation/deadline-hardware-tests.xml`.
+Changing this runner changes the evaluator fingerprint, so historical records
+remain readable but continuations require a fresh session under this evaluator.
