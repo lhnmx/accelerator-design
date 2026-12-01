@@ -15,6 +15,9 @@ The [45-run comparison report](docs/experiments/2026-12-01-min-cycles.md) includ
 held-out verification, per-run results and estimated API costs. All selected
 designs passed, but the four-agent method did not beat the free sweep on median
 cycle latency in this sample.
+The separate [27-run objective comparison](docs/experiments/2026-12-01-goal-coverage.md)
+tests minimum cells, cycles × depth and cycles × cells at N=16. It preserves one
+failed single-agent run in the denominator: 26 of 27 selections were valid.
 
 ## Setup
 
