@@ -785,3 +785,11 @@ reservations, and journal equality with the final record. The hardware selection
 progressed from four to two cycles across continuation. Evidence:
 `build/continued-validation/agent-session-integration.xml` (12 test methods,
 including the focused integration method with two successful subtests).
+
+The complete `scripts/check.py --require-hardware` entry point was then rerun:
+11 unit, 171 offline and 8 integration methods passed, with no failures, errors
+or skips. This includes the full trusted-template simulation space, synthesis
+checks, protocol/arithmetic fault rejection, and recurring SDK/hardware sessions.
+The 13 dashboard tests also passed. No live model calls were made. The complete
+report is `build/recurring-release-validation/validation.json`; detailed output
+is `build/continued-validation/full-validation.log`.
