@@ -28,6 +28,10 @@ function render(report) {
     const tr=document.createElement('tr');tr.className='border-t border-slate-100';
     for (const key of ['length','method','goal','valid','objective','cycles','cells','cost']) {
       const td=document.createElement('td');td.className='px-3 py-3 whitespace-nowrap';td.textContent=row[key];
+      if(key==='goal'){
+        const limits=document.createElement('div');limits.className='text-[10px] text-slate-500 whitespace-normal max-w-64 mt-1';
+        limits.textContent=row.constraints;td.appendChild(limits);
+      }
       if(key==='valid')td.title=row.statuses;
       tr.appendChild(td);
     }

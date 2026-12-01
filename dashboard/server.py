@@ -140,7 +140,9 @@ def published_summary(path):
     if data['schema'] != 1:
         raise ValueError('Unsupported published report schema')
     groups = data.get('goals', [data])
-    rows = [row for group in groups for row in group['rows']]
+    rows = [dict(row, constraints={key: group.get('settings', {}).get(key)
+                                  for key in ('alpha', 'target_latency', 'target_area')})
+            for group in groups for row in group['rows']]
     statuses = {}
     for row in rows:
         for status, count in row['run_statuses'].items():

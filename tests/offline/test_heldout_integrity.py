@@ -79,6 +79,26 @@ class HeldoutIntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Held-out integrity'):
             summarize(self.manifest,self.outcomes)
 
+    def test_internally_signed_reports_cannot_pool_different_goals_or_constraints(self):
+        original_manifest = json.loads(self.manifest.read_text())
+        source = Path(original_manifest['runs'][0]['run'])
+        original_run = json.loads(source.read_text())
+        for key, replacement in (('goal','min-area'), ('alpha',2),
+                                  ('target_latency',8), ('target_area',300)):
+            with self.subTest(field=key):
+                run = copy.deepcopy(original_run)
+                run['config'][key] = replacement
+                run.pop('selection_digest'); run['selection_digest'] = digest(run)
+                write_json(source,run)
+                manifest = copy.deepcopy(original_manifest)
+                manifest['runs'][0]['selection_digest'] = run['selection_digest']
+                manifest.pop('digest'); manifest['digest'] = digest(manifest)
+                write_json(self.manifest,manifest)
+                outcomes = copy.deepcopy(self.original)
+                outcomes['manifest_digest'] = manifest['digest']; self.save(outcomes)
+                with self.assertRaisesRegex(ValueError,'goals and constraints differ'):
+                    summarize(self.manifest,self.outcomes)
+
     def test_evaluator_identity_mismatch_is_recorded_as_a_failed_outcome(self):
         root = self.root/'bad-evaluator'
         controller = Controller(root/'run',FakeEvaluator(),SequenceMethod([2]),RunConfig('test',candidate_limit=1))

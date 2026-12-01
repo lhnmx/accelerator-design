@@ -8,11 +8,20 @@
     if (value?.median == null) return '—';
     return `${number(value.median)} [${number(value.min)}, ${number(value.max)}]`;
   }
+  function constraints(value) {
+    const limits=[];
+    if(value?.target_latency != null)limits.push(`cycles ≤ ${number(value.target_latency)}`);
+    let cells=value?.alpha == null ? null : `${number(value.alpha)} × baseline`;
+    if(cells && !Number.isInteger(value.alpha))cells=`ceil(${cells})`;
+    if(value?.target_area != null)cells=cells ? `min(${number(value.target_area)}, ${cells})` : number(value.target_area);
+    if(cells)limits.push(`cells ≤ ${cells}`);
+    return limits.join(' · ') || 'Constraints unavailable';
+  }
   function rows(report) {
     const order={'sweep':0,'single-agent':1,'four-agent':2,'scripted':3};
     return [...(report.rows || [])].sort((a,b)=>String(a.goal??'').localeCompare(String(b.goal??'')) || a.length-b.length || (order[a.method]??9)-(order[b.method]??9)).map(row=>({
       method:methodNames[row.method] || row.method,length:row.length,
-      goal:goalNames[row.goal] || row.goal,valid:`${row.heldout_valid} / ${row.scheduled}`,
+      goal:goalNames[row.goal] || row.goal,constraints:constraints(row.constraints),valid:`${row.heldout_valid} / ${row.scheduled}`,
       objective:stats(row.objective),cycles:stats(row.latency),cells:stats(row.resources),
       cost:row.estimated_cost_usd?.median == null ? '—' : '$'+row.estimated_cost_usd.median.toFixed(4),
       statuses:Object.entries(row.run_statuses || {}).map(([status,count])=>`${status}: ${count}`).join(', ')
@@ -35,6 +44,6 @@
       integrity:report.heldout_integrity === 'verified' ? 'Saved outcome digest verified.' : 'Legacy outcomes have no original content digest.',
       settings:report.heldout_settings_verified ? 'Measured test settings verified for passing outcomes.' : 'Complete measured test-setting verification is unavailable.'};
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={rows,stats,model,evidence};
-  else root.ComparisonView={rows,stats,model,evidence};
+  if (typeof module !== 'undefined' && module.exports) module.exports={rows,stats,model,evidence,constraints};
+  else root.ComparisonView={rows,stats,model,evidence,constraints};
 })(typeof window !== 'undefined' ? window : globalThis);

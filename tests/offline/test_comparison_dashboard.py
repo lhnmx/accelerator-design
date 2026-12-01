@@ -61,6 +61,8 @@ class ComparisonDashboardTests(unittest.TestCase):
         self.assertAlmostEqual(report['totals']['estimated_cost_usd'], 0.000015)
         self.assertEqual(report['totals']['requests'], 1)
         self.assertEqual(report['totals']['run_statuses'], {'completed': 1, 'setup_failed': 1})
+        self.assertEqual(report['rows'][0]['constraints'], {
+            'alpha':4.0, 'target_latency':None, 'target_area':None})
         execute.assert_not_called(); thread.assert_not_called()
         for path, raw in before.items():
             self.assertEqual(path.read_bytes(), raw)
@@ -121,6 +123,8 @@ class ComparisonDashboardTests(unittest.TestCase):
         self.assertEqual(report['totals']['accounted_tokens'], 3830905)
         self.assertAlmostEqual(report['totals']['estimated_cost_usd'], 11.2541875)
         self.assertEqual(report['totals']['run_statuses'], {'completed': 45})
+        self.assertTrue(all(row['constraints']=={'alpha':4.0,'target_latency':None,'target_area':None}
+                            for row in report['rows']))
         self.assertEqual(list(self.root.iterdir()), [])
         verify.assert_not_called(); execute.assert_not_called()
 
@@ -141,7 +145,8 @@ class ComparisonDashboardTests(unittest.TestCase):
         row = {'scheduled':3, 'heldout_valid':2, 'run_statuses':{'completed':2, 'run_failed':1}}
         identity = {'status':'verified', 'reported_model_ids':['snapshot']}
         write_json(published/'goals.json', {'schema':1, 'source_commit':'fixture',
-            'goals':[{'rows':[row], 'reported_model_identity':identity}]*2,
+            'goals':[{'rows':[row], 'reported_model_identity':identity,
+                      'settings':{'alpha':4,'target_latency':4,'target_area':800}}]*2,
             'totals':{'tokens':1000, 'estimated_cost_usd':0.5, 'requests':10}})
         with patch.object(server, 'PUBLISHED_DIR', published):
             status, report = self.request('/api/published-comparison?id=goals')
@@ -151,3 +156,5 @@ class ComparisonDashboardTests(unittest.TestCase):
         self.assertEqual(report['totals']['run_statuses'], {'completed':4,'run_failed':2})
         self.assertEqual(report['totals']['estimated_cost_usd'], 0.5)
         self.assertEqual(len(report['rows']), 2)
+        self.assertEqual(report['rows'][0]['constraints'], {
+            'alpha':4,'target_latency':4,'target_area':800})

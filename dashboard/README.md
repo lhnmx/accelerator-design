@@ -51,8 +51,10 @@ This will automatically open your default browser to `http://127.0.0.1:8080`.
 Use **Compare methods** in the header to inspect frozen comparisons. The page
 shows every scheduled run in the denominator, valid held-out selections, token
 and estimated-cost totals including failed runs, and per-method median/range
-metrics. Selecting or refreshing a report only reads saved artifacts; it does
-not launch model requests or hardware evaluation. Partial evidence, legacy
+metrics. Each objective shows its recorded cycle/cell ceilings and baseline-relative
+resource cap. Missing legacy constraints remain unavailable rather than assumed.
+Selecting or refreshing a report only reads saved artifacts; it does not launch
+model requests or hardware evaluation. Partial evidence, legacy
 verification gaps and invalid artifacts remain explicit. The page URL preserves
 the selected experiment for reopening or sharing locally.
 

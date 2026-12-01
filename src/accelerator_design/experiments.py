@@ -319,6 +319,12 @@ def summarize(manifest_path, outcomes_path):
         expected = dict(settings, seed=evaluation['seed']) if settings else None
         _validate_heldout_settings(run, expected, evaluation['seed'])
     rows = []
+    constraint_keys = ('alpha', 'target_latency', 'target_area')
+    policies = {(run['config'].get('goal', 'min-latency'),
+                 *(run['config'].get(key) for key in constraint_keys))
+                for run in source_runs.values()}
+    if len(policies) > 1:
+        raise ValueError('Comparison goals and constraints differ across source runs')
     for (method, length), runs in sorted(groups.items()):
         valid = []
         goal = runs[0]['config'].get('goal', 'min-latency')
@@ -339,6 +345,7 @@ def summarize(manifest_path, outcomes_path):
         improvements = [100*(objective(r['baseline'])-objective(r['selected']))/objective(r['baseline'])
                         for r in valid if objective(r['baseline']) is not None and objective(r['baseline']) > 0]
         rows.append({"method": method, "length": length, "goal": goal, "scheduled": len(runs),
+                     "constraints": {key: runs[0]['config'].get(key) for key in constraint_keys},
                      "heldout_valid": len(valid), "run_statuses": dict(Counter(r["status"] for r in runs)),
                      "objective": stats([objective(r['selected']) for r in valid]),
                      "objective_improvement_percent": stats(improvements),

@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {rows,stats,model,evidence}=require('../../dashboard/static/comparison-view.js');
+const {rows,stats,model,evidence,constraints}=require('../../dashboard/static/comparison-view.js');
 test('missing results stay unavailable while zero API cost stays zero',()=>{
   assert.equal(stats(null),'—');
   assert.equal(stats({median:null}),'—');
@@ -42,4 +42,13 @@ test('separate goals stay grouped before workload and method',()=>{
     {goal:'min-area',length:16,method:'sweep'}]};
   assert.deepEqual(rows(report).map(r=>[r.goal,r.method]),[
     ['Minimum cells','Sweep'],['Minimum cells','Four-agent'],['Minimum cycles × depth','Sweep']]);
+});
+test('constraint labels preserve both ceilings and never guess legacy limits',()=>{
+  assert.equal(constraints(null),'Constraints unavailable');
+  assert.equal(constraints({alpha:4,target_latency:4,target_area:null}),
+    'cycles ≤ 4 · cells ≤ 4 × baseline');
+  assert.equal(constraints({alpha:1.5,target_area:800}),
+    'cells ≤ min(800, ceil(1.5 × baseline))');
+  assert.equal(constraints({target_latency:2,target_area:1000}),
+    'cycles ≤ 2 · cells ≤ 1,000');
 });
