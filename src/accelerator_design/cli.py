@@ -12,7 +12,7 @@ from pathlib import Path
 from .agents.methods import AgentMethod, ScriptedMethod, SweepMethod
 from .core.controller import Controller, RunConfig
 from .core.llm import BudgetExceededError, BudgetTracker, LLMService
-from .core.records import digest, write_json
+from .core.records import digest, write_json, write_json_exclusive
 from .core.sessions import load_previous, restore_usage, revised_limits, continuation_attempt_limit
 from .experiments import freeze_manifest, heldout, summarize
 from .tools.evaluator import EvaluationConfig, Evaluator
@@ -204,8 +204,7 @@ def main(argv=None):
                     restore_usage(preflight, previous["usage"])
                 # Exclusive claim prevents branching the same cumulative budget twice.
                 claim = Path(previous["source_run"]).parent / "continued-to.json"
-                with claim.open("x") as stream:
-                    json.dump({"run": str(root / "run.json")}, stream)
+                write_json_exclusive(claim, {"run": str(root / "run.json")})
             try:
                 outcome = execute_run(args, root, args.method, args.length, args.seed, previous)
             except BaseException:

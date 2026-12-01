@@ -574,3 +574,40 @@ before making a model request. Child runs now receive explicit null standard
 input. The updated dashboard was relaunched on port 8080; both paid launches
 and browser display checks succeeded, and the temporary port-8081 server was
 stopped. The browser shows the completed four-agent pilot.
+
+## Experiment freeze and concurrent admission (2026-12-01)
+
+Freezing a selection now takes an exclusive claim at each source run, using the
+same admission file as continuation. This closes the gap for manifests stored
+outside the source run's directory: a continued run cannot also be frozen, and
+a frozen run cannot start another development segment. Claims identify the
+manifest and selection digest without rewriting the finalized run record.
+The dashboard explains that held-out selections require a new session.
+
+Claims and manifests are published as complete JSON without replacing an
+existing file. Failed freeze setup releases only its newly acquired claims;
+once the manifest is published, interruption preserves its protection. Held-out
+evaluation reserves its output before invoking any evaluator, so concurrent
+requests and interruption during the first call cannot start an adaptive rerun.
+`protect_frozen_runs(manifest_path)` validates and protects legacy external
+manifests without rerunning evaluation or rewriting historical results.
+
+Validation: 146 software test methods and 87 subtests passed. Tests cover
+simultaneous admission, a race after both callers pass the existence check,
+interruption before/after manifest publication, failed-freeze cleanup, legacy
+protection, and dashboard rejection before process launch. A real CLI sweep
+comparison completed and its selected design passed held-out simulation.
+
+Both prior distinct-search pilot selections were protected. Their run records,
+manifest, summary, and held-out results remained byte-for-byte unchanged. Live
+dashboard responses disable continuation while retaining selected RTL. Evidence:
+
+- `build/continued-validation/experiment-freeze-tests.xml`
+- `build/continued-validation/external-freeze-audit.json`
+- `build/continued-validation/frozen-dashboard-check.json`
+- `build/continued-validation/freeze-validation/compare-af9cf529d419/summary.json`
+
+Restart verification also reproduced the port probe rejecting a recently closed
+connection. It now uses the same host and address-reuse setting as the real
+server. The live dashboard is running on port 8080 with these changes. This
+validation made no paid model requests.

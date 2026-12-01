@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 
 def digest(value):
@@ -16,6 +17,16 @@ def write_json(path, value):
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n")
     os.replace(temporary, path)
+
+def write_json_exclusive(path, value):
+    """Publish complete JSON atomically, refusing to replace an existing claim."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=path.name + ".", suffix=".tmp") as stream:
+        stream.write(raw)
+        stream.flush()
+        os.link(stream.name, path)
 
 class CandidateStore:
     def __init__(self, root):

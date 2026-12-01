@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .core.controller import candidate_feasible, now
-from .core.records import CandidateStore, digest, write_json
+from .core.records import CandidateStore, digest, write_json, write_json_exclusive
 from .tools.evaluator import Evaluator
 from .tools.process import ToolRunner
 
@@ -20,9 +20,54 @@ def verify_run(run):
         raise ValueError("Run was changed after selection freeze")
 
 
+def _claim_selections(entries, manifest_path, manifest_digest, *, allow_existing=False):
+    """Share the exclusive continuation claim so a session can never branch after freeze."""
+    created = []
+    try:
+        for entry in sorted(entries, key=lambda entry: entry['run']):
+            path = Path(entry['run']).parent / 'continued-to.json'
+            claim = {'kind': 'selection_freeze', 'manifest': str(Path(manifest_path).resolve()),
+                     'manifest_digest': manifest_digest, 'selection_digest': entry['selection_digest']}
+            try:
+                write_json_exclusive(path, claim)
+            except FileExistsError:
+                if allow_existing and json.loads(path.read_text()) == claim:
+                    continue
+                raise ValueError('Run already continued or reserved by another experiment: ' + entry['run'])
+            created.append(path)
+    except BaseException:
+        # Before publication a failed freeze has exposed no held-out evidence.
+        # Existing manifests keep their claims, including after interrupted recovery.
+        if not allow_existing:
+            for path in created:
+                path.unlink()
+        raise
+    return created
+
+
+def protect_frozen_runs(manifest_path):
+    """Validate and protect every source run, including legacy external manifests."""
+    path = Path(manifest_path)
+    manifest = json.loads(path.read_text())
+    unsigned = dict(manifest)
+    claimed = unsigned.pop('digest')
+    if digest(unsigned) != claimed:
+        raise ValueError('Selection manifest integrity failure')
+    loaded = []
+    for entry in manifest['runs']:
+        run_path = Path(entry['run'])
+        run = json.loads(run_path.read_text())
+        verify_run(run)
+        if run['selection_digest'] != entry['selection_digest']:
+            raise ValueError('Selection changed after comparison freeze')
+        loaded.append((run_path, run))
+    _claim_selections(manifest['runs'], path, claimed, allow_existing=True)
+    return manifest, loaded
+
+
 def freeze_manifest(root, runs, planned):
     root = Path(root)
-    if len(runs) != len(planned):
+    if not runs or len(runs) != len(planned):
         raise ValueError("Every scheduled run needs an outcome before held-out evaluation")
     entries = []
     common_baselines = {}
@@ -70,28 +115,34 @@ def freeze_manifest(root, runs, planned):
     path = root / "selection_manifest.json"
     if path.exists():
         raise ValueError("Selection manifest already exists; refuse to replace")
-    write_json(path, manifest)
+    claims = _claim_selections(entries, path, manifest['digest'])
+    try:
+        write_json_exclusive(path, manifest)
+    except BaseException as error:
+        # Publication may have succeeded immediately before an interruption.
+        # Once readers can see this manifest, its claims must remain in place.
+        if isinstance(error, FileExistsError) or not path.exists():
+            for claim in claims:
+                claim.unlink()
+        raise
     return path
 
 
 def heldout(manifest_path, base_config, seed, evaluator_factory=Evaluator):
     path = Path(manifest_path)
-    manifest = json.loads(path.read_text())
-    claimed = manifest.pop("digest")
-    if claimed != digest(manifest):
-        raise ValueError("Selection manifest integrity failure")
     output = path.parent / "heldout.json"
     if output.exists():
         raise ValueError("Held-out outcomes already exist; no adaptive reruns")
     # Validate the whole set before exposing any held-out information.
-    loaded = []
-    for entry in manifest["runs"]:
-        run_path = Path(entry["run"])
-        run = json.loads(run_path.read_text())
-        verify_run(run)
-        if run["selection_digest"] != entry["selection_digest"]:
-            raise ValueError("Selection changed after comparison freeze")
-        loaded.append((run_path, run))
+    manifest, loaded = protect_frozen_runs(path)
+    claimed = manifest['digest']
+    # Reserve before entering even the first evaluator: concurrent calls or a
+    # crash during that call must not authorize a second held-out run.
+    try:
+        write_json_exclusive(output, {"manifest_digest": claimed, "started_after": manifest['frozen_at'],
+                                      "seed": seed, "outcomes": [], "complete": False})
+    except FileExistsError as error:
+        raise ValueError("Held-out outcomes already exist; no adaptive reruns") from error
     outcomes = []
     for index, (run_path, run) in enumerate(loaded):
         selected = run["selected"]

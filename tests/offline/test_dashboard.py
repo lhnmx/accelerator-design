@@ -94,6 +94,21 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
         self.assertFalse((path.parent/'continued-to.json').exists())
 
+    def test_external_selection_freeze_disables_continue_with_explanation(self):
+        from accelerator_design.experiments import freeze_manifest
+        path = self.saved_session()
+        freeze_manifest(self.root/'reports', [path], [{'method': 'sweep', 'length': 16}])
+        status, data = self.request('/api/runs/one', get=True)
+        self.assertEqual(status, 200)
+        self.assertFalse(data['can_continue'])
+        self.assertIn('frozen for held-out', data['continuation_unavailable_reason'])
+        self.assertIsNotNone(data['selected_rtl'])
+        with patch.object(server.threading, 'Thread') as thread:
+            status, data = self.request('/api/continue', {'run_id': 'one'})
+        self.assertEqual(status, 400)
+        self.assertIn('frozen for held-out', data['error'])
+        thread.assert_not_called()
+
     def test_duplicate_start_is_rejected(self):
         server.ACTIVE_STATUS['running'] = True
         status, data = self.request('/api/start-run', {'method': 'sweep'})

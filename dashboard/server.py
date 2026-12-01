@@ -308,11 +308,14 @@ def create_handler(build_dir: Path):
     return DashboardHandler
 
 
-def find_free_port(start_port: int = 8080, max_tries: int = 20) -> int:
+def find_free_port(start_port: int = 8080, max_tries: int = 20, host: str = "127.0.0.1") -> int:
     for port in range(start_port, start_port + max_tries):
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.bind(("", port))
+                # Match the real server's address/reuse policy. Recently closed
+                # connections must not send an idle dashboard to another port.
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.bind((host, port))
                 return port
         except OSError:
             continue
@@ -328,7 +331,7 @@ def main():
     args = parser.parse_args()
 
     build_dir = args.build_dir.resolve()
-    port = find_free_port(args.port)
+    port = find_free_port(args.port, host=args.host)
 
     Handler = create_handler(build_dir)
     socketserver.TCPServer.allow_reuse_address = True

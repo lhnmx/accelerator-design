@@ -42,6 +42,9 @@ def load_previous(path):
     if any((path.parent.parent / name).exists() for name in ("plan.json", "selection_manifest.json", "heldout.json")):
         raise ValueError("Comparison and held-out experiments cannot be continued adaptively")
     if (path.parent / "continued-to.json").exists():
+        claim = json.loads((path.parent / "continued-to.json").read_text())
+        if claim.get('kind') == 'selection_freeze':
+            raise ValueError("Selection frozen for held-out evaluation; start a new session")
         raise ValueError("This segment already has a continuation; select the latest segment")
     baseline = data["baseline"]
     if "evaluation_settings" in baseline or "tool_versions" in baseline:
