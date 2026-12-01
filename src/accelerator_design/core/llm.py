@@ -5,7 +5,9 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Mapping
+from pathlib import Path
 from .config import get_openai_client, settings
+from .records import digest, write_json
 from .token_estimates import estimate_prompt
 
 # Legacy estimates only; live experiments must provide frozen prices.
@@ -17,6 +19,16 @@ class BudgetExceededError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.details = details or {}
+
+def read_usage_journal(path, run_id):
+    snapshot = json.loads(Path(path).read_text())
+    if not isinstance(snapshot, dict):
+        raise ValueError('Invalid usage journal')
+    claimed = snapshot.pop('digest', None)
+    if (snapshot.get('schema') != 1 or snapshot.get('run_id') != run_id
+            or not isinstance(snapshot.get('usage'), dict) or digest(snapshot) != claimed):
+        raise ValueError('Usage journal integrity or run identity mismatch')
+    return snapshot['usage']
 
 def calculate_cost(model, prompt_tokens, completion_tokens, pricing=None):
     rates = pricing if pricing is not None else MODEL_PRICING.get(model)
@@ -57,10 +69,31 @@ class BudgetTracker:
     records: list[TokenRecord] = field(default_factory=list)
     blocked: bool = False
     last_rejection: dict | None = None
+    _journal_path: Path | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self):
         if self.max_total_tokens <= 0 or not math.isfinite(self.max_cost_usd) or self.max_cost_usd <= 0:
             raise ValueError("Token and dollar budgets must be positive and finite")
+
+    def bind_journal(self, path):
+        path = Path(path).resolve()
+        if self._journal_path is not None and self._journal_path != path:
+            raise ValueError('A budget tracker cannot be shared across run journals')
+        self._journal_path = path
+        self._persist()
+
+    def _persist(self):
+        if self._journal_path is not None:
+            snapshot = {'schema': 1, 'run_id': self._journal_path.parent.name, 'usage': self.to_dict()}
+            snapshot['digest'] = digest(snapshot)
+            write_json(self._journal_path, snapshot)
+
+    def release_unsent(self, record):
+        """Release a reservation only when client setup failed before transport."""
+        if record.state != 'reserved' or not any(record is item for item in self.records):
+            raise ValueError('Unknown or reconciled reservation')
+        self.records.remove(record)
+        self._persist()
 
     @property
     def total_tokens(self):
@@ -130,6 +163,11 @@ class BudgetTracker:
                                         prompt_bound + completion_bound, cost),
                              False, "reserved", estimation)
         self.records.append(record)
+        try:
+            self._persist()  # Must succeed before a client or transport can start.
+        except BaseException:
+            self.records.remove(record)
+            raise
         return record
 
     def reconcile(self, record, prompt_tokens=None, completion_tokens=None):
@@ -139,6 +177,7 @@ class BudgetTracker:
                 or min(prompt_tokens, completion_tokens) < 0):
             record.state = "unknown_usage_reservation_retained"
             self.blocked = True
+            self._persist()
             return record.usage
         cost = calculate_cost(record.model, prompt_tokens, completion_tokens, self.pricing)
         if (prompt_tokens > record.usage.prompt_tokens
@@ -148,6 +187,7 @@ class BudgetTracker:
                                   prompt_tokens + completion_tokens, cost)
         record.usage_known = True
         record.state = "reported_bound_exceeded" if self.blocked else "reported"
+        self._persist()
         # Preserve the paid response, including when it consumes the exact limit.
         return record.usage
 
@@ -158,7 +198,9 @@ class BudgetTracker:
         self.records.append(TokenRecord(datetime.now(timezone.utc).isoformat(), role, model, usage))
         if self.total_tokens > self.max_total_tokens or self.total_cost_usd > self.max_cost_usd:
             self.blocked = True
+            self._persist()
             raise BudgetExceededError("Token budget exceeded")
+        self._persist()
         return usage
 
     def usage_by_role(self):
@@ -219,7 +261,7 @@ class LLMService:
         try:
             client = self.client_factory() if self.client_factory else get_openai_client(self.timeout)
         except Exception:
-            self.tracker.records.remove(reservation)  # No transport was attempted.
+            self.tracker.release_unsent(reservation)  # No transport was attempted.
             raise
         try:
             options = ({"response_format": {"type": "json_schema", "json_schema": response_schema}}

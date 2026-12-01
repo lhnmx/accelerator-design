@@ -141,6 +141,8 @@ class Controller:
                 self.method.index = previous.get("method_index", len(self.records))
             if hasattr(evaluator, "runner"):
                 evaluator.runner.calls = previous.get("tool_calls") or 0
+        if self.tracker:
+            self.tracker.bind_journal(self.root / 'usage.json')
 
     def control_boundary(self):
         action = requested_control(self.root)

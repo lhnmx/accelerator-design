@@ -25,8 +25,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 from accelerator_design.core.records import CandidateStore, write_json
 from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit
-from accelerator_design.core.controller import RunConfig
+from accelerator_design.core.controller import RunConfig, now
 from accelerator_design.core.control import control_lock
+from accelerator_design.core.llm import read_usage_journal
 
 ACTIVE_LOCK = threading.Lock()
 
@@ -64,8 +65,9 @@ def find_runs(build_dir: Path) -> list[dict]:
     for run_file in build_dir.glob("**/run.json"):
         try:
             mtime = run_file.stat().st_mtime
-            with open(run_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = get_run_details(run_file)
+            if not data or 'error' in data:
+                continue
 
             config = data.get("config", {})
             selected = data.get("selected") or {}
@@ -107,13 +109,43 @@ def matching_runs(runs, identity):
     return exact or [r for r in runs if r['run_id'] == identity]
 
 
+def record_worker_exit(run_path, returncode):
+    """Record observed process exit separately from immutable run checkpoints."""
+    if run_path.exists():
+        write_json(run_path.parent/'worker-exit.json', {
+            'schema': 1, 'run_id': run_path.parent.name,
+            'returncode': returncode, 'observed_at': now()})
+
+
 def get_run_details(run_path: Path) -> dict | None:
     """Read full run.json file."""
     if not run_path.exists():
         return None
     try:
         with open(run_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        # Frozen records are authoritative. In-flight reservations can be newer
+        # than the last full checkpoint, including after an abrupt worker exit.
+        journal = run_path.parent / 'usage.json'
+        if not data.get('frozen_at') and journal.exists():
+            try:
+                data['usage'] = read_usage_journal(journal, data.get('run_id', run_path.parent.name))
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                data['usage_journal_error'] = str(error)
+        exit_path = run_path.parent/'worker-exit.json'
+        if not data.get('frozen_at') and exit_path.exists():
+            try:
+                exit_record = json.loads(exit_path.read_text())
+                if (not isinstance(exit_record, dict) or exit_record.get('schema') != 1
+                        or exit_record.get('run_id') != data.get('run_id', run_path.parent.name)
+                        or type(exit_record.get('returncode')) is not int):
+                    raise ValueError('Invalid worker exit record')
+                data['status'] = 'interrupted'
+                data['termination_reason'] = f"Worker exited before finalizing (exit code {exit_record['returncode']})"
+                data['worker_exit'] = exit_record
+            except (ValueError, OSError, TypeError) as error:
+                data['worker_exit_error'] = str(error)
+        return data
     except Exception as e:
         return {"error": str(e)}
 
@@ -237,6 +269,7 @@ def create_handler(build_dir: Path):
                             env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "src"))
                             proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env,
                                                   stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                            record_worker_exit(run_path, proc.returncode)
                             data = get_run_details(run_path) or {}
                             with ACTIVE_LOCK:
                                 ACTIVE_STATUS.update(running=False,

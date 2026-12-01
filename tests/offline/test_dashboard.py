@@ -133,6 +133,28 @@ class DashboardTests(unittest.TestCase):
                 self.assertIn(data['run_id'], args)
                 self.assertEqual(process.call_args.kwargs['stdin'], server.subprocess.DEVNULL)
 
+    def test_worker_exit_does_not_leave_a_running_history_record(self):
+        with patch.object(server.threading, 'Thread') as thread:
+            status, started = self.request('/api/start-run', {'method': 'sweep'})
+        self.assertEqual(status, 200)
+        path = Path(server.ACTIVE_STATUS['run_path'])
+        write_json(path, {'run_id': started['run_id'], 'status': 'running', 'phase': 'designer',
+                          'usage': {'accounted_tokens': 100}})
+        before = path.read_bytes()
+        with patch.object(server.subprocess, 'run') as process:
+            process.return_value.returncode = -9
+            process.return_value.stderr = ''
+            process.return_value.stdout = ''
+            thread.call_args.kwargs['target']()
+        self.assertFalse(server.ACTIVE_STATUS['running'])
+        self.assertEqual(server.ACTIVE_STATUS['status'], 'interrupted')
+        server.ACTIVE_STATUS.clear()  # A new dashboard still sees the observed exit.
+        status, data = self.request('/api/runs/' + started['record_id'], get=True)
+        self.assertEqual(data['status'], 'interrupted')
+        self.assertIn('exit code -9', data['termination_reason'])
+        self.assertFalse(data['can_continue'])
+        self.assertEqual(path.read_bytes(), before)
+
     def test_paid_mode_requires_explicit_prices(self):
         with patch.dict(server.os.environ, {'OPENAI_API_KEY': 'test-only'}):
             status, _ = self.request('/api/start-run', {'method': 'four-agent', 'model': 'test'})

@@ -633,3 +633,34 @@ retained its verified eight-cycle design and final response. No API calls were
 made. Evidence: `build/continued-validation/final-control-tests.xml` and
 `build/control-boundary-validation/summary.json`. The live dashboard on port
 8080 was restarted with this behavior.
+
+## Crash accounting and worker exits (2026-12-01)
+
+AI usage now has an atomic per-run journal. A reservation must be persisted
+before client setup or transport; reported usage and response identity are saved
+immediately on receipt. An unsent client-setup failure releases its reservation.
+A transport failure retains the reservation and blocks further calls. Dashboard
+reads use the verified journal while a run is unfinished; finalized run records
+remain authoritative and unchanged. Unreadable journals explicitly mark the
+displayed checkpoint totals as potentially incomplete.
+
+The dashboard records an observed worker exit in a separate sidecar and displays
+unfinished records as interrupted, including after a dashboard restart. It does
+not invent a completed result or enable continuation from an unfinished record.
+Malformed sidecars do not hide otherwise readable checkpoints.
+
+Validation: 158 software methods with 95 subtests and 13 dashboard tests passed.
+Real subprocess tests exit abruptly before a model response and immediately after
+reconciliation, proving preservation of the reservation or reported usage without
+another controller checkpoint. Other tests cover failed persistence before any
+client creation, transport failures, immutable finalized records and history
+after dashboard state is cleared.
+
+A fresh N=16 four-agent min-area pilot completed six attempts and 24 requests.
+Its journal exactly matched finalized accounting: 47,769 tokens, an estimated
+$0.14166 at configured rates. The selected design used 1,571 generic cells versus
+2,220 for the baseline, with 17-cycle latency, and passed held-out simulation
+after selection freeze. This is a pipeline check. Evidence:
+`build/continued-validation/usage-journal-tests.xml`,
+`build/usage-journal-validation/{live-audit,summary,heldout}.json`, and
+`build/live-run/run-6950f3370f57`. The live dashboard was restarted on port 8080.

@@ -34,6 +34,9 @@
         }
       }
     }
+    if (run.usage_journal_error) {
+      reason = 'Latest usage journal could not be verified. Displayed checkpoint totals may be incomplete; inspect accounting before starting another run.';
+    }
     return {
       visible: Boolean(run.inference_settings || tokens || dollars),
       tokens: `${number(tokens)} accounted / ${tokenLimit == null ? 'unknown' : number(tokenLimit)} tokens` +

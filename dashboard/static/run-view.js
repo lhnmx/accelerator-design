@@ -16,7 +16,7 @@
     if (active?.running || !run) return active || {running:false,status:'idle'};
     return {running:false,status:run.status,run_id:run.run_id,phase:run.phase,
       phase_detail:run.phase_detail,termination_reason:run.termination_reason,
-      error:['run_failed','setup_failed','infrastructure_failed'].includes(run.status) ? run.termination_reason : null};
+      error:['run_failed','setup_failed','infrastructure_failed','interrupted'].includes(run.status) ? run.termination_reason : null};
   }
   function attemptStatus(run, attempt) {
     if (attempt.status === 'duplicate_proposal') return 'Repeated design · skipped';

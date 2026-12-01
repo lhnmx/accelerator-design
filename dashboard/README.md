@@ -76,6 +76,10 @@ Without that checkbox, limits stay unchanged. All prior charges remain counted;
 the original model and prices stay fixed. Unknown/overrun accounting blocks
 continuation. Rates must be checked against the chosen provider/model;
 the UI does not assert that its initial estimates are current billing prices.
+Every AI request persists its reservation before transport, then saves reported
+usage when the response arrives. If a worker exits abruptly, the dashboard
+retains that accounting and marks the unfinished run interrupted. Unknown usage
+remains reserved; an interrupted checkpoint cannot be continued automatically.
 Old runs remain viewable, but legacy runs cannot be continued. Final comparison
 and held-out experiment records are never used as adaptive continuation input.
 

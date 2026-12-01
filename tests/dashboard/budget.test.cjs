@@ -22,3 +22,9 @@ test('retained reservations and sweep costs stay distinct', () => {
   assert.equal(result.reserved,100);
   assert.match(result.reason,/Unknown usage/);
 });
+test('unreadable journal makes checkpoint accounting explicitly incomplete', () => {
+  const result=view({status:'interrupted',inference_settings:{tokens:10000,dollars:1},
+    usage:{accounted_tokens:0},usage_journal_error:'digest mismatch'});
+  assert.equal(result.visible,true);
+  assert.match(result.reason,/checkpoint totals may be incomplete/);
+});

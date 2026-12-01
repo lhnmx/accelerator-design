@@ -42,3 +42,10 @@ test('a requested launch failure remains visible without a new run artifact',()=
  assert.equal(statusForSelection(failure,older,'team/failed-new').error,'Budget exhausted');
  assert.equal(statusForSelection(failure,older).run_id,'old');
 });
+test('an interrupted worker is shown as failed rather than still running',()=>{
+ const run={run_id:'dead',status:'interrupted',termination_reason:'Worker exited before finalizing'};
+ const result=statusForSelection({running:false,status:'interrupted'},run);
+ assert.equal(result.running,false);
+ assert.equal(result.status,'interrupted');
+ assert.match(result.error,/Worker exited/);
+});
