@@ -1,0 +1,668 @@
+{
+  "date": "2026-12-01",
+  "heldout_seed": 6962127967642484506,
+  "limitations": [
+    "One repetition per agent mode and vector length (16, 32, 64); no matched old-version control or claim of improved success rate, optimization quality or lower whole-run cost. Indexed choices constrain the current untested table, not physical feasibility.",
+    "API prices are configured estimates rather than invoice data. Codex allowance is separate.",
+    "Trusted templates, cycle counts, generic cells and logic-depth proxies; no physical timing or chip-area measurement.",
+    "Source-hash deduplication does not prove distinct hardware behavior or distinct synthesized netlists."
+  ],
+  "purpose": "Separate live compatibility validation of indexed strict Designer choices",
+  "reported_model_identity": {
+    "reported_model_ids": [
+      "gpt-4o-2024-08-06"
+    ],
+    "requests": 254,
+    "returned_responses": 254,
+    "status": "verified",
+    "unidentified_responses": 0
+  },
+  "rows": [
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.4532775,
+        "median": 0.4532775,
+        "min": 0.4532775
+      },
+      "failed_attempts": 4,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 75.0,
+        "median": 75.0,
+        "min": 75.0
+      },
+      "latency": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "length": 16,
+      "method": "four-agent",
+      "objective": {
+        "max": 3847,
+        "median": 3847,
+        "min": 3847
+      },
+      "objective_improvement_percent": {
+        "max": -73.28828828828829,
+        "median": -73.28828828828829,
+        "min": -73.28828828828829
+      },
+      "resources": {
+        "max": 3847,
+        "median": 3847,
+        "min": 3847
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 163611,
+        "median": 163611,
+        "min": 163611
+      },
+      "tool_calls": {
+        "max": 36,
+        "median": 36,
+        "min": 36
+      },
+      "transaction_interval": {
+        "max": 5,
+        "median": 5,
+        "min": 5
+      },
+      "wall_seconds": {
+        "max": 67.03427266696235,
+        "median": 67.03427266696235,
+        "min": 67.03427266696235
+      }
+    },
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.57563,
+        "median": 0.57563,
+        "min": 0.57563
+      },
+      "failed_attempts": 7,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 90.625,
+        "median": 90.625,
+        "min": 90.625
+      },
+      "latency": {
+        "max": 3,
+        "median": 3,
+        "min": 3
+      },
+      "length": 32,
+      "method": "four-agent",
+      "objective": {
+        "max": 10724,
+        "median": 10724,
+        "min": 10724
+      },
+      "objective_improvement_percent": {
+        "max": -257.94392523364485,
+        "median": -257.94392523364485,
+        "min": -257.94392523364485
+      },
+      "resources": {
+        "max": 10724,
+        "median": 10724,
+        "min": 10724
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 203927,
+        "median": 203927,
+        "min": 203927
+      },
+      "tool_calls": {
+        "max": 36,
+        "median": 36,
+        "min": 36
+      },
+      "transaction_interval": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "wall_seconds": {
+        "max": 113.2033642079914,
+        "median": 113.2033642079914,
+        "min": 113.2033642079914
+      }
+    },
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.3390675,
+        "median": 0.3390675,
+        "min": 0.3390675
+      },
+      "failed_attempts": 6,
+      "goal": "min-area",
+      "heldout_valid": 0,
+      "improvement_percent": null,
+      "latency": null,
+      "length": 64,
+      "method": "four-agent",
+      "objective": null,
+      "objective_improvement_percent": null,
+      "resources": null,
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 112812,
+        "median": 112812,
+        "min": 112812
+      },
+      "tool_calls": {
+        "max": 24,
+        "median": 24,
+        "min": 24
+      },
+      "transaction_interval": null,
+      "wall_seconds": {
+        "max": 103.2336078750086,
+        "median": 103.2336078750086,
+        "min": 103.2336078750086
+      }
+    },
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.450325,
+        "median": 0.450325,
+        "min": 0.450325
+      },
+      "failed_attempts": 3,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 75.0,
+        "median": 75.0,
+        "min": 75.0
+      },
+      "latency": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "length": 16,
+      "method": "single-agent",
+      "objective": {
+        "max": 3847,
+        "median": 3847,
+        "min": 3847
+      },
+      "objective_improvement_percent": {
+        "max": -73.28828828828829,
+        "median": -73.28828828828829,
+        "min": -73.28828828828829
+      },
+      "resources": {
+        "max": 3847,
+        "median": 3847,
+        "min": 3847
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 162775,
+        "median": 162775,
+        "min": 162775
+      },
+      "tool_calls": {
+        "max": 36,
+        "median": 36,
+        "min": 36
+      },
+      "transaction_interval": {
+        "max": 5,
+        "median": 5,
+        "min": 5
+      },
+      "wall_seconds": {
+        "max": 72.33739954198245,
+        "median": 72.33739954198245,
+        "min": 72.33739954198245
+      }
+    },
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.557575,
+        "median": 0.557575,
+        "min": 0.557575
+      },
+      "failed_attempts": 7,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 87.5,
+        "median": 87.5,
+        "min": 87.5
+      },
+      "latency": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "length": 32,
+      "method": "single-agent",
+      "objective": {
+        "max": 7096,
+        "median": 7096,
+        "min": 7096
+      },
+      "objective_improvement_percent": {
+        "max": -136.84913217623497,
+        "median": -136.84913217623497,
+        "min": -136.84913217623497
+      },
+      "resources": {
+        "max": 7096,
+        "median": 7096,
+        "min": 7096
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 198370,
+        "median": 198370,
+        "min": 198370
+      },
+      "tool_calls": {
+        "max": 36,
+        "median": 36,
+        "min": 36
+      },
+      "transaction_interval": {
+        "max": 5,
+        "median": 5,
+        "min": 5
+      },
+      "wall_seconds": {
+        "max": 92.61445674998686,
+        "median": 92.61445674998686,
+        "min": 92.61445674998686
+      }
+    },
+    {
+      "constraints": {
+        "alpha": 4.0,
+        "target_area": null,
+        "target_latency": 4
+      },
+      "estimated_cost_usd": {
+        "max": 0.54394,
+        "median": 0.54394,
+        "min": 0.54394
+      },
+      "failed_attempts": 7,
+      "goal": "min-area",
+      "heldout_valid": 1,
+      "improvement_percent": {
+        "max": 93.75,
+        "median": 93.75,
+        "min": 93.75
+      },
+      "latency": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "length": 64,
+      "method": "single-agent",
+      "objective": {
+        "max": 14115,
+        "median": 14115,
+        "min": 14115
+      },
+      "objective_improvement_percent": {
+        "max": -212.07163387132434,
+        "median": -212.07163387132434,
+        "min": -212.07163387132434
+      },
+      "resources": {
+        "max": 14115,
+        "median": 14115,
+        "min": 14115
+      },
+      "run_statuses": {
+        "completed": 1
+      },
+      "scheduled": 1,
+      "tokens": {
+        "max": 184552,
+        "median": 184552,
+        "min": 184552
+      },
+      "tool_calls": {
+        "max": 33,
+        "median": 33,
+        "min": 33
+      },
+      "transaction_interval": {
+        "max": 5,
+        "median": 5,
+        "min": 5
+      },
+      "wall_seconds": {
+        "max": 145.33660537505057,
+        "median": 145.33660537505057,
+        "min": 145.33660537505057
+      }
+    }
+  ],
+  "runs": [
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 10,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 268,
+      "estimated_cost_usd": 0.450325,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 67,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 43,
+      "resources": 3847,
+      "run": "n16-r0-single-agent",
+      "selected_hash": "009b0f21c1887ffb6ba26aa179a983d1262b4f0f4316c81d10f6887daa06e888",
+      "selection_digest": "bcfcf70972cf205945b447cb2d5f7bf04989ce652b62ed2b6b0f9e2fc17c26de",
+      "status": "completed",
+      "termination_reason": "candidate_limit",
+      "tokens": 162775
+    },
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 10,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 268,
+      "estimated_cost_usd": 0.4532775,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 67,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 44,
+      "resources": 3847,
+      "run": "n16-r0-four-agent",
+      "selected_hash": "009b0f21c1887ffb6ba26aa179a983d1262b4f0f4316c81d10f6887daa06e888",
+      "selection_digest": "cd229e4130a95340a9fac836a8f1b774a9ab1bbf14ce2e30fc9e171ee8cf9d02",
+      "status": "completed",
+      "termination_reason": "candidate_limit",
+      "tokens": 163611
+    },
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 8,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 10,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 288,
+      "estimated_cost_usd": 0.557575,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 32,
+      "logic_depth": 72,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 47,
+      "resources": 7096,
+      "run": "n32-r0-single-agent",
+      "selected_hash": "e74370618928de6a452d03ccc693bbbb816d6cb500252b6f9759565a9b58dfa9",
+      "selection_digest": "77d14255e66c2c20c17f77e2a0a61b6a54f967a0d5079f4a9ab281f319fec96f",
+      "status": "completed",
+      "termination_reason": "candidate_limit",
+      "tokens": 198370
+    },
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 16,
+        "pipelined": true,
+        "storage_mode": "shift",
+        "topology": "ripple"
+      },
+      "attempts": 10,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 198,
+      "estimated_cost_usd": 0.57563,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 3,
+      "length": 32,
+      "logic_depth": 66,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 47,
+      "resources": 10724,
+      "run": "n32-r0-four-agent",
+      "selected_hash": "c8f5586c00209a2cdee4a4c135f0d832de4ac31282686bd2ca800f9bb94be8e0",
+      "selection_digest": "309e6eadaf61752d81e0ed342dad1c2b374b6a50cfb421f8316b6dee84beb6ac",
+      "status": "completed",
+      "termination_reason": "candidate_limit",
+      "tokens": 203927
+    },
+    {
+      "architecture": {
+        "adder_type": "behavioral",
+        "lanes": 16,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 9,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 316,
+      "estimated_cost_usd": 0.54394,
+      "feasible": true,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 64,
+      "logic_depth": 79,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 43,
+      "resources": 14115,
+      "run": "n64-r0-single-agent",
+      "selected_hash": "717ba09f39622f0713f738fd59a45830782c5650efa41111da233b4a83b4baa2",
+      "selection_digest": "bcfc74fbe7dc5a9447a2f249b191892e8d2d6ed180d6acc754da5b3d127225de",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 184552
+    },
+    {
+      "architecture": {
+        "adder_type": "behavioral",
+        "lanes": 1,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 6,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 3072,
+      "estimated_cost_usd": 0.3390675,
+      "feasible": false,
+      "heldout_simulation_status": "pass",
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 64,
+      "length": 64,
+      "logic_depth": 48,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 30,
+      "resources": 4523,
+      "run": "n64-r0-four-agent",
+      "selected_hash": "b14f246f4cde1589638914237a5d4713e551b3570a93124cc536cf7f9b5af43b",
+      "selection_digest": "02b9abaad58c21b0d01ff254e809c7c2f4e41766037be1631de5bfd5b680bf88",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 112812
+    }
+  ],
+  "runtime": {
+    "openai": "3.50.0",
+    "python": "3.14.10",
+    "tiktoken": "0.14.0"
+  },
+  "schema": 1,
+  "settings": {
+    "alpha": 4.0,
+    "candidates": 10,
+    "command": "compare",
+    "completion_tokens": 2048,
+    "cycle_limit": 256,
+    "dollars_per_run": 1.5,
+    "goal": "min-area",
+    "input_usd_per_million": 2.5,
+    "iverilog": "iverilog",
+    "length": 16,
+    "lengths": [
+      16,
+      32,
+      64
+    ],
+    "live": true,
+    "max_artifact_mib": 128,
+    "max_log_mib": 16,
+    "methods": [
+      "single-agent",
+      "four-agent"
+    ],
+    "min_candidates": 6,
+    "model": "gpt-4o",
+    "model_timeout": 60,
+    "output_usd_per_million": 10.0,
+    "patience": 6,
+    "prompt": null,
+    "provider": "openai",
+    "random_cases": 100,
+    "repetitions": 1,
+    "response_format": "auto",
+    "seed": 51000,
+    "synthesis_flow": "bounded",
+    "synthesis_timeout": 300,
+    "target_area": null,
+    "target_latency": 4,
+    "tokens": 250000,
+    "tool_calls": 200,
+    "tool_timeout": 60,
+    "total_dollar_limit": 9.0,
+    "vvp": "vvp",
+    "wall_seconds": 300.0,
+    "yosys": "yosys"
+  },
+  "source_commit": "da3ba3740e7bdeccb7929b4a1648592b5c53153d",
+  "source_digest": "edd579abcfa5a4b8264070641cb39f08f491d214aab7f297131cfcf45a70d5c8",
+  "totals": {
+    "diagnosis_errors": 0,
+    "duplicates": 0,
+    "estimated_cost_usd": 2.919815,
+    "invalid_actions": 0,
+    "invalid_outputs": 0,
+    "overridden_stop_recommendations": 0,
+    "requests": 254,
+    "tokens": 1026047
+  },
+  "verification": {
+    "audit_checks": "plan and source digests; source/template/measurement correspondence; best feasible selection replay; per-request token/cost sums; journal equality; unique response IDs; held-out report consistency",
+    "audit_script_sha256": "fabe8b11066bbe8ef66c81ad1a528e7b7bf856cc7af1ca866ff435f906b06dcf",
+    "audit_sha256": "899cb9001d630a235b70cf4d8cd2c42a6d233e0583604278f5e233841048f9a2",
+    "choice_replay_script_sha256": "ccbea8c078e3b27ec27398c8f8f7d73d7fb4d35b466e40dd9e81408af794c532",
+    "choice_replay_sha256": "163156263f49a046ee2382c7b61262817ab24489969ae7fb858e95bf494d4ba8",
+    "completed": 6,
+    "heldout_passed": 5,
+    "heldout_settings_verified": true,
+    "heldout_sha256": "710de227fd54f80d433acbf9a61f5801cc3be681447b0d64ecd3bb50e133d1b5",
+    "indexed_choices_replayed": 55,
+    "manifest_sha256": "278a37312ec532a1c010f33a375675d3122933267006b1f76e0bababbf7c6036",
+    "original_heldout_digest_status": "verified",
+    "plan_sha256": "cd9a7b67336beed4db8a2b3b8c73fbf6a7c858f983ec2590a8bb294e93e23971",
+    "planned": 6
+  }
+}

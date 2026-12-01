@@ -29,6 +29,10 @@ counted and motivated explicit cycle-feasible lane guidance for the agents.
 The separate [two-run guidance check](docs/experiments/2026-12-01-cycle-guidance-validation.md)
 passed both held-out selections, though models still made some proposals outside
 the suggested cycle limits. The controller continues to enforce all constraints.
+The latest [indexed-design validation](docs/experiments/2026-12-01-indexed-design-validation.md)
+completed six runs without within-run duplicate proposals; five selections were feasible and
+passed held-out simulation. Strict Designer replies now select from the current
+untested table. This prevents selecting evaluated RTL, but does not guarantee feasibility.
 
 ## Setup
 
