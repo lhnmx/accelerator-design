@@ -57,6 +57,10 @@ Selecting or refreshing a report only reads saved artifacts; it does not launch
 model requests or hardware evaluation. Partial evidence, legacy
 verification gaps and invalid artifacts remain explicit. The page URL preserves
 the selected experiment for reopening or sharing locally.
+The equivalent read-only CLI is `uv run accelerator-design report COMPARISON_DIR`.
+It prints verified JSON; `--output NEW_FILE.json` also saves a new file without
+overwriting existing artifacts. The report includes unsuccessful runs and
+explicitly distinguishes partial outcomes from complete held-out evaluation.
 
 The selector separates **Local evidence** from **Published summaries**. Published
 summaries come from the committed `docs/experiments/*.json` reports and work on a

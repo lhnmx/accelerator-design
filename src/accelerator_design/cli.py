@@ -24,6 +24,9 @@ from .tools.process import ToolRunner
 def parser():
     result = argparse.ArgumentParser(description=__doc__)
     sub = result.add_subparsers(dest="command", required=True)
+    report = sub.add_parser('report', help='Verify and summarize saved comparison evidence without running models or tools')
+    report.add_argument('comparison', type=Path, help='Directory containing selection_manifest.json and heldout.json')
+    report.add_argument('--output', type=Path, help='Also save the verified summary to a new JSON file; never overwrite')
     for name in ("evaluate", "run", "compare"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--team", required=True)
@@ -168,6 +171,12 @@ def main(argv=None):
     argparser = parser()
     args = argparser.parse_args(argv)
     try:
+        if args.command == 'report':
+            report = summarize(args.comparison/'selection_manifest.json', args.comparison/'heldout.json')
+            if args.output is not None:
+                write_json_exclusive(args.output, report)
+            print(json.dumps(report, indent=2))
+            return 0
         previous = None
         if args.command == "run" and args.resume:
             previous = load_previous(args.resume)

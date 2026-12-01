@@ -61,6 +61,21 @@ The **Published summaries** group works immediately after pulling the repository
 **Local evidence** lists experiments generated on that machine. Published summaries
 are labeled separately because their raw ignored build artifacts are not included.
 
+To reproduce a local comparison's verified summary from the terminal, use the
+directory printed by `compare`:
+
+```sh
+uv run accelerator-design report build/TEAM/compare-ID
+# Optionally also save to a new file; existing files are never replaced:
+uv run accelerator-design report build/TEAM/compare-ID --output build/report-copy.json
+```
+
+Reporting makes no model calls or hardware evaluations. It checks the saved
+manifest, selections and held-out outcomes before emitting JSON. Partial outcomes
+remain labeled partial, and unsuccessful runs remain in the counts and costs.
+A zero exit code means the report was verified and produced, not that every run
+met its constraints. Corrupt or missing evidence returns an error.
+
 For **4-Agent AI** or **Single Agent**, configure `OPENAI_API_KEY` in the server
 environment and enter the model, token/dollar limits and price estimates.
 Tokens and dollars are separate limits: money remaining does not guarantee the
