@@ -611,3 +611,25 @@ Restart verification also reproduced the port probe rejecting a recently closed
 connection. It now uses the same host and address-reuse setting as the real
 server. The live dashboard is running on port 8080 with these changes. This
 validation made no paid model requests.
+
+## Final-iteration Pause and Stop (2026-12-01)
+
+A request made during the final benchmarker call previously had no subsequent
+iteration boundary at which to take effect, so the run could report completed.
+Finalization now checks pending control after preserving the last response,
+usage, and verified incumbent. A final skipped duplicate is handled the same
+way. Stop also takes precedence over a pending pause or budget stop.
+
+The dashboard and worker share a POSIX file lock around control admission and
+record finalization. A request that arrives after finalization begins waits for
+the finalized record, then returns HTTP 409 instead of falsely acknowledging
+an action the worker can no longer honor. Historical records remain immutable.
+
+Validation: 150 software methods and 91 subtests passed, including a concurrent
+request during finalization and paid-response accounting at the final role.
+Real worker processes with Icarus/Yosys and a temporary HTTP server verified
+Pause -> paused, Stop -> stopped, and a late Stop -> HTTP 409/completed. Each
+retained its verified eight-cycle design and final response. No API calls were
+made. Evidence: `build/continued-validation/final-control-tests.xml` and
+`build/control-boundary-validation/summary.json`. The live dashboard on port
+8080 was restarted with this behavior.

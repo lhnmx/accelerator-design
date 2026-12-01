@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-import json
 import copy
 import time
 from dataclasses import asdict, dataclass
@@ -20,6 +19,7 @@ from ..baselines.templates import (
 from ..tools.reference import validate_cases
 from ..agents.methods import SweepMethod
 from .llm import BudgetExceededError
+from .control import control_lock, requested_control
 from .records import CandidateStore, digest, write_json
 
 
@@ -143,11 +143,9 @@ class Controller:
                 evaluator.runner.calls = previous.get("tool_calls") or 0
 
     def control_boundary(self):
-        path = self.root / "control.json"
-        if path.exists():
-            action = json.loads(path.read_text()).get("action")
-            if action in ("pause", "stop"):
-                raise SessionControl(action)
+        action = requested_control(self.root)
+        if action:
+            raise SessionControl(action)
         if time.monotonic() >= self.deadline:
             raise BudgetExceededError("Session wall time exhausted", code="wall_time",
                                       details={"wall_seconds_limit": self.config.wall_seconds,
@@ -515,11 +513,25 @@ class Controller:
             reason = type(error).__name__ + ": " + str(error)
             self.data["status"] = "run_failed"
         finally:
-            self.data.update(termination_reason=reason, frozen_at=now(),
-                             wall_seconds=self.previous_seconds + time.monotonic()-started)
-            self.checkpoint()
-            self.data["selection_digest"] = digest(self.data)
-            write_json(self.root / "run.json", self.data)
+            with control_lock(self.root):
+                # No later iteration exists to observe a request made during
+                # the final role. Save that role's response and usage, then honor
+                # control before freezing. Late dashboard requests use this lock
+                # and reject an already finalized record instead of acknowledging it.
+                if self.data['status'] in ('completed', 'paused', 'budget_stopped'):
+                    try:
+                        action = requested_control(self.root)
+                        if action == 'stop' or action == 'pause' and self.data['status'] == 'completed':
+                            self.data['status'] = 'stopped' if action == 'stop' else 'paused'
+                            reason = 'user_' + action
+                    except (ValueError, OSError, AttributeError) as error:
+                        self.data['status'] = 'run_failed'
+                        reason = 'Invalid session control: ' + str(error)
+                self.data.update(termination_reason=reason, frozen_at=now(),
+                                 wall_seconds=self.previous_seconds + time.monotonic()-started)
+                self.checkpoint()
+                self.data["selection_digest"] = digest(self.data)
+                write_json(self.root / "run.json", self.data)
         if interrupted:
             raise KeyboardInterrupt
         return self.data

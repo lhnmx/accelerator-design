@@ -4,10 +4,14 @@ import io
 import json
 import tempfile
 import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 from accelerator_design.core.controller import Controller, RunConfig
 from accelerator_design.core.records import digest, write_json
+from accelerator_design.core.control import control_lock
 from test_pipeline import FakeEvaluator, SequenceMethod
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -173,6 +177,56 @@ class DashboardTests(unittest.TestCase):
         status, data = self.request('/api/pause')
         self.assertEqual(status, 200)
         self.assertEqual(json.loads((path.parent/'control.json').read_text())['action'], 'pause')
+
+    def test_request_during_final_role_is_acknowledged_and_honored(self):
+        for action, expected in (('pause', 'paused'), ('stop', 'stopped')):
+            with self.subTest(action=action):
+                root = self.root/action
+                method = SequenceMethod([2])
+                replies = []
+                def final_role(state):
+                    replies.append(self.request('/api/' + action))
+                    return {'interpretation': 'finished'}
+                method.interpret = final_role
+                controller = Controller(root, FakeEvaluator(), method, RunConfig('test', candidate_limit=1))
+                server.ACTIVE_STATUS.update(running=True, run_path=str(root/'run.json'))
+                run = controller.run()
+                self.assertEqual(replies[0][0], 200)
+                self.assertEqual(run['status'], expected)
+                self.assertEqual(run['attempts'][0]['benchmarker']['interpretation'], 'finished')
+
+    def test_request_during_finalization_waits_then_rejects_without_writing_control(self):
+        root = self.root/'finalizing'
+        controller = Controller(root, FakeEvaluator(), SequenceMethod([2]), RunConfig('test', candidate_limit=1))
+        server.ACTIVE_STATUS.update(running=True, run_path=str(root/'run.json'))
+        finalizing, request_waiting, release = threading.Event(), threading.Event(), threading.Event()
+        def gated_write(path, value):
+            if value.get('frozen_at') and not finalizing.is_set():
+                finalizing.set()
+                if not release.wait(5):
+                    raise RuntimeError('test timed out')
+            write_json(path, value)
+        @contextmanager
+        def observed_lock(path):
+            request_waiting.set()
+            with control_lock(path):
+                yield
+        with patch('accelerator_design.core.controller.write_json', side_effect=gated_write), \
+             patch.object(server, 'control_lock', observed_lock), ThreadPoolExecutor(max_workers=2) as pool:
+            pending_run = pool.submit(controller.run)
+            try:
+                self.assertTrue(finalizing.wait(5))
+                pending_request = pool.submit(self.request, '/api/stop')
+                self.assertTrue(request_waiting.wait(5))
+                self.assertFalse(pending_request.done())
+            finally:
+                release.set()
+            run = pending_run.result(timeout=5)
+            status, data = pending_request.result(timeout=5)
+        self.assertEqual(run['status'], 'completed')
+        self.assertEqual(status, 409)
+        self.assertEqual(data['error'], 'Session already finalized')
+        self.assertFalse((root/'control.json').exists())
 
     def test_continue_requires_explicit_total_budget_extension(self):
         previous = {'config': {'team': 'test', 'method': 'four-agent', 'candidate_limit': 6},

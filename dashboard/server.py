@@ -26,6 +26,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from accelerator_design.core.records import CandidateStore, write_json
 from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit
 from accelerator_design.core.controller import RunConfig
+from accelerator_design.core.control import control_lock
 
 ACTIVE_LOCK = threading.Lock()
 
@@ -155,7 +156,12 @@ def create_handler(build_dir: Path):
                         if not root.exists():
                             return self.send_json({"error": "Initializing; try again in a moment"}, 409)
                         action = path.rsplit("/", 1)[-1]
-                        write_json(root / "control.json", {"action": action})
+                        with control_lock(root):
+                            latest = get_run_details(root / 'run.json') or {}
+                            if latest.get('frozen_at'):
+                                return self.send_json({'error': 'Session already finalized',
+                                                       'status': latest.get('status')}, 409)
+                            write_json(root / "control.json", {"action": action})
                         ACTIVE_STATUS["pending_control"] = action
                     return self.send_json({"status": action + "_requested"})
                 if path not in ("/api/start-run", "/api/continue"):

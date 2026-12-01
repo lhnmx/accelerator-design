@@ -230,6 +230,49 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(result['status'], 'stopped')
             self.assertEqual(result['selected']['latency'], 16)
 
+    def test_control_during_final_role_is_honored_after_saving_response(self):
+        for action, expected in (('pause', 'paused'), ('stop', 'stopped')):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)/'run'
+                method = SequenceMethod([2])
+                tracker = BudgetTracker(10000, 1, (1, 1))
+                def final_role(state):
+                    tracker.record('benchmarker', 'test', 50, 10)
+                    write_json(root/'control.json', {'action': action})
+                    return {'interpretation': 'completed paid response'}
+                method.interpret = final_role
+                controller = Controller(root, FakeEvaluator(), method,
+                    RunConfig('test', candidate_limit=1), tracker)
+                controller.data['cli_arguments'] = {'command': 'run'}
+                run = controller.run()
+                self.assertEqual(run['status'], expected)
+                self.assertEqual(run['termination_reason'], 'user_' + action)
+                self.assertEqual(run['usage']['accounted_tokens'], 60)
+                self.assertEqual(run['attempts'][0]['benchmarker']['interpretation'], 'completed paid response')
+                self.assertEqual(run['selected']['latency'], 8)
+                if action == 'pause':
+                    self.assertEqual(load_previous(root/'run.json')['status'], 'paused')
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Only paused'):
+                        load_previous(root/'run.json')
+
+    def test_stop_on_final_skipped_proposal_is_honored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)/'run'
+            method = SequenceMethod([2, 2])
+            original = method.proposal
+            def proposal(state):
+                result = original(state)
+                if state['attempts_remaining'] == 1:
+                    write_json(root/'control.json', {'action': 'stop'})
+                return result
+            method.proposal = proposal
+            run = Controller(root, FakeEvaluator(), method,
+                RunConfig('test', method='four-agent', candidate_limit=2)).run()
+            self.assertEqual(run['status'], 'stopped')
+            self.assertEqual(run['attempts'][1]['status'], 'duplicate_proposal')
+            self.assertEqual(run['selected']['latency'], 8)
+
     def test_restored_budget_does_not_reset_unknown_usage(self):
         tracker = BudgetTracker(1000, 1, (1, 1))
         r = tracker.reserve('tester', 'test', 100, 100)
