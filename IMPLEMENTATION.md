@@ -564,7 +564,7 @@ usage and attempt charge remain counted. Unevaluated proposals whose tester
 output failed may still be retried. Continuations retain the evaluated set.
 The search policy and context policy are versioned in saved run metadata.
 
-The current context policy is `compact-designer-choices-v3`. Paired local
+For context policy `compact-designer-choices-v3`, paired local
 measurements of reconstructed initial Orchestrator prompts (same instructions,
 state, no history) reduced estimated tokens from 1,317 to 612 at N=16, 1,470 to
 613 at N=32, and 1,622 to 613 at N=64. The Designer payload was identical before
@@ -573,6 +573,16 @@ schema framing, not provider-reported or whole-run cost savings. The measurement
 and script are under `build/prompt-context-validation/`; no paid request or
 hardware evaluation was used. Earlier published experiments retain their frozen
 context implementations.
+
+The current `compact-cycle-options-v4` policy additionally gives Orchestrator,
+Designer and Tester the lane choices that can meet an explicit cycle ceiling,
+separately for pipelined and unpipelined templates. For N=32 and a four-cycle
+ceiling, the lists are `[8, 16, 32]` unpipelined and `[16, 32]` pipelined.
+This is a calculation from `N / lanes + int(pipelined)`, explicitly labeled
+as planning guidance. It does not predict cells, remove architectures from the
+search space, skip hardware evaluation, or change acceptance criteria. It addresses
+observed proposals that repeatedly chose five-cycle pipelined designs for a
+four-cycle ceiling. The earlier v3 prompt-size measurements do not quantify v4.
 
 Tests passed: 135 software methods with 87 subtests and 11 dashboard tests.
 Coverage includes source-equivalent parameters, retained request charges,

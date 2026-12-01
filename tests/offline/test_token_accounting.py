@@ -121,6 +121,23 @@ class TokenAccountingTests(unittest.TestCase):
 
 
 class ContextTests(unittest.TestCase):
+    def test_cycle_guidance_accounts_for_pipeline_cycle_and_does_not_claim_cell_feasibility(self):
+        for length in (16, 32, 64):
+            for target in (1, 2, 4):
+                for role in ('orchestrator', 'designer', 'tester'):
+                    with self.subTest(length=length, target=target, role=role):
+                        original = {'length':length, 'target_latency':target, 'resource_cap':100}
+                        data = role_payload(role, original)
+                        options = data['cycle_target_options']
+                        lanes = [1, 2, 4, 8, 16, 32, 64]
+                        self.assertEqual(options['unpipelined_lanes'],
+                            [n for n in lanes if n <= length and length // n <= target])
+                        self.assertEqual(options['pipelined_lanes'],
+                            [n for n in lanes if n <= length and length // n + 1 <= target])
+                        self.assertEqual(data['resource_cap'], 100)
+                        self.assertNotIn('cycle_target_options', original)
+        self.assertNotIn('cycle_target_options', role_payload('designer', {'length':32}))
+
     def test_repeated_architectures_do_not_grow_prompt_history(self):
         payload = {'tested_architectures': [{'lanes': 2, 'hypothesis': f'attempt {i}'} for i in range(1000)]}
         self.assertEqual(compact(payload), {'tested_architectures': [{'lanes': 2}]})

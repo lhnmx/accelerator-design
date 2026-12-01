@@ -154,7 +154,7 @@ def execute_run(args, root, method, length, seed, previous=None, *, expected_imp
         "dollars": args.dollars_per_run, "pricing_per_million": list(tracker.pricing),
         "completion_tokens": args.completion_tokens, "temperature": 0.2,
         "sdk_retries": 0, "model_timeout": args.model_timeout,
-        "response_format": strategy.response_format, "context_policy": "compact-designer-choices-v3",
+        "response_format": strategy.response_format, "context_policy": "compact-cycle-options-v4",
         "response_schema_policy": "legal-action-parents-v2",
         "token_reservation_policy": "tiktoken15pct128-schema-bytes-v2"}
     try:

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 
+from ..baselines.templates import legal_lanes
+
 METRIC_KEYS = ('candidate_hash', 'config_hash', 'supplemental_hash', 'status',
                'latency', 'interval', 'resources', 'logic_depth', 'effective_delay',
                'arithmetic_cases', 'cell_types', 'error', 'cached')
@@ -69,6 +71,17 @@ def role_payload(role, payload):
     by the real simulator. Tester inputs still go through the fixed reference.
     """
     data = compact(payload)
+    length, target = data.get('length'), data.get('target_latency')
+    if (role in ('orchestrator', 'designer', 'tester')
+            and type(length) is int and type(target) is int):
+        data['cycle_target_options'] = {
+            'target_cycles': target,
+            'unpipelined_lanes': [n for n in legal_lanes(length) if length // n <= target],
+            'pipelined_lanes': [n for n in legal_lanes(length) if length // n + 1 <= target],
+            'basis': 'Planning calculation from the trusted template contract, not a measurement. '
+                     'Only these lane/pipeline combinations can meet the cycle ceiling. '
+                     'Cell usage is unknown until synthesis; simulation still verifies correctness and cycles.',
+        }
     untested = data.pop('untested_architectures', None)
     if untested is not None and role == 'orchestrator':
         # This role chooses an action and parent, not template parameters.
