@@ -14,15 +14,18 @@
   function statusForSelection(active, run, requestedId=null) {
     if (active?.error && requestedId && [active.run_id,active.record_id].includes(requestedId)) return active;
     if (active?.running || !run) return active || {running:false,status:'idle'};
-    return {running:false,status:run.status,run_id:run.run_id,phase:run.phase,
+    return {running:false,observing:run.status === 'running',status:run.status,run_id:run.run_id,phase:run.phase,
       phase_detail:run.phase_detail,termination_reason:run.termination_reason,
       error:['run_failed','setup_failed','infrastructure_failed','interrupted'].includes(run.status) ? run.termination_reason : null};
+  }
+  function shouldPoll(active, run) {
+    return Boolean(active?.running || run?.status === 'running');
   }
   function attemptStatus(run, attempt) {
     if (attempt.status === 'duplicate_proposal') return 'Repeated design · skipped';
     if (attempt.result?.status === 'pass') return attempt.feasible ? 'Feasible' : 'Outside constraints';
     return attempt.result?.status || attempt.status || (run.status === 'running' ? 'Pending' : 'Interrupted before evaluation');
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={winnerKey,statusForSelection,attemptStatus};
-  else root.RunView={winnerKey,statusForSelection,attemptStatus};
+  if (typeof module !== 'undefined' && module.exports) module.exports={winnerKey,statusForSelection,attemptStatus,shouldPoll};
+  else root.RunView={winnerKey,statusForSelection,attemptStatus,shouldPoll};
 })(typeof window !== 'undefined' ? window : globalThis);

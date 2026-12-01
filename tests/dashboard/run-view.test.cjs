@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {winnerKey,statusForSelection,attemptStatus}=require('../../dashboard/static/run-view.js');
+const {winnerKey,statusForSelection,attemptStatus,shouldPoll}=require('../../dashboard/static/run-view.js');
 test('missing selection is never presented as a winner',()=>{
  assert.equal(winnerKey({status:'setup_failed',baseline:{status:'simulate_failed'}}),null);
 });
@@ -48,4 +48,22 @@ test('an interrupted worker is shown as failed rather than still running',()=>{
  assert.equal(result.running,false);
  assert.equal(result.status,'interrupted');
  assert.match(result.error,/Worker exited/);
+});
+test('external checkpoints refresh without claiming dashboard control',()=>{
+ const idle={running:false,status:'idle'};
+ const external={run_id:'cli-run',status:'running',phase:'tester',phase_detail:'Testing candidate'};
+ const banner=statusForSelection(idle,external);
+ assert.equal(banner.running,false);
+ assert.equal(banner.observing,true);
+ assert.equal(banner.phase,'tester');
+ assert.equal(shouldPoll(idle,external),true);
+ assert.equal(shouldPoll(idle,{...external,status:'completed'}),false);
+ assert.equal(shouldPoll(idle,{...external,status:'interrupted'}),false);
+});
+test('owned workers retain priority while viewing historical evidence',()=>{
+ const owned={running:true,status:'running',run_id:'owned',pending_control:'stop'};
+ const historical={run_id:'old',status:'completed'};
+ assert.equal(statusForSelection(owned,historical),owned);
+ assert.equal(shouldPoll(owned,historical),true);
+ assert.equal(shouldPoll({running:false},null),false);
 });

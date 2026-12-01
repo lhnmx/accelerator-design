@@ -191,6 +191,7 @@ async function loadRunDetails(runId) {
     updateApiSettings();
     renderAll(run);
     updateLiveBanner(RunView.statusForSelection(activeServerStatus, run, requestedRunId));
+    if (!pollTimer && RunView.shouldPoll(activeServerStatus, run)) startPolling();
   } catch (e) {
     console.error(e);
   }
@@ -220,6 +221,12 @@ function updateLiveBanner(st) {
     el("live-detail").textContent = "";
     errBox.classList.remove("hidden");
     errBox.textContent = st.error || "Unknown error";
+  } else if (st.observing) {
+    setStatus("Observing...", "bg-blue-500 animate-pulse");
+    el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-blue-500";
+    el("live-title").textContent = "External run · read only";
+    el("live-detail").textContent = `${st.phase_detail || "Waiting for checkpoints"} · Controls apply to dashboard-launched sessions.`;
+    errBox.classList.add("hidden");
   } else if (!st.running) {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-emerald-500";
     el("live-title").textContent = st.status || "Finished";
@@ -234,7 +241,7 @@ function updateLiveBanner(st) {
 
   const activePhase = st.phase || "baseline";
   document.querySelectorAll("#live-stages .stage-chip").forEach((chip) => {
-    const isThis = chip.dataset.stage === activePhase && st.running;
+    const isThis = chip.dataset.stage === activePhase && (st.running || st.observing);
     if (isThis) {
       chip.className = "stage-chip px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-400 text-blue-700 text-center font-semibold animate-pulse";
     } else {
@@ -257,7 +264,7 @@ function startPolling() {
         selectedStepKey = null;
       }
       await loadRuns(false);
-      if (!st.running) {
+      if (!RunView.shouldPoll(st, currentRunData)) {
         clearInterval(pollTimer);
         pollTimer = null;
         setStatus(st.status === "failed" ? "Failed" : "Ready", st.status === "failed" ? "bg-red-500" : "bg-emerald-500");
@@ -861,8 +868,8 @@ loadRuns(true);
 fetch("/api/status").then((r) => r.json()).then((st) => {
   activeServerStatus = st;
   updateLiveBanner(RunView.statusForSelection(st, currentRunData, requestedRunId));
-  if (st.running) {
-    setStatus("Running...", "bg-blue-500 animate-pulse");
+  if (RunView.shouldPoll(st, currentRunData)) {
+    setStatus(st.running ? "Running..." : "Observing...", "bg-blue-500 animate-pulse");
     startPolling();
   }
 }).catch(() => {});

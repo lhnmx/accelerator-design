@@ -847,3 +847,18 @@ metadata before the fix. All ten historical comparisons retain their outcome
 counts; eight verify passing settings, one has legacy missing metadata and one
 has no passing outcomes. Evidence: `build/continued-validation/heldout-settings-tests.xml`
 and `build/continued-validation/historical-heldout-settings-audit.json`.
+
+## Dashboard workload and external observation (2026-12-01)
+
+New runs can select vector lengths 16, 32 or 64 in the browser. Continue preserves
+the original workload. Selected unfinished CLI runs now refresh their checkpoints
+and display an explicit read-only observation banner, while dashboard-owned
+workers retain control priority. External checkpoint observation does not claim
+process ownership or liveness. Static responses disable caching to prevent mixed
+helper/app versions after an update.
+
+Validation: 199 software methods with 118 subtests and all 15 dashboard tests
+passed. Browser verification confirmed the workload selector and observed a real
+external N=64 run advance from attempt four to five without enabling Pause/Stop.
+The cache fix eliminated a reproduced stale-helper runtime error on reload.
+Evidence: `build/continued-validation/dashboard-observer-tests.xml`.

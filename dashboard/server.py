@@ -218,12 +218,17 @@ def create_handler(build_dir: Path):
             if args and "404" in str(args[0]):
                 sys.stderr.write(f"[dashboard] {args[0]} - {args[1]}\n")
 
+        def end_headers(self):
+            # Local source files change in place; cached helpers can otherwise
+            # disagree with a freshly loaded app.js after an update.
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            super().end_headers()
+
         def send_json(self, data: object, status: int = 200):
             payload = json.dumps(data, indent=2).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.end_headers()
             self.wfile.write(payload)
 

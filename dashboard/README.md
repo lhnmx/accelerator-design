@@ -67,6 +67,10 @@ This will automatically open your default browser to `http://127.0.0.1:8080`.
    Multiple dashboard processes sharing a build directory cannot launch a
    second worker while one is active. This ownership applies to dashboard
    launches; independently launched CLI experiments remain separate.
+   Selecting an unfinished CLI run refreshes its checkpoints automatically and
+   labels it **External run · read only**. Pause/Stop remain unavailable because
+   the dashboard does not own that process. A running checkpoint alone does not
+   establish whether an external worker is still alive.
 5. **Verilog RTL** shows the actual hash-verified selected source. The activity
    timeline shows measured cycle counts and generic cells. Logic depth and
    cycles × depth are proxies, not physical timing.

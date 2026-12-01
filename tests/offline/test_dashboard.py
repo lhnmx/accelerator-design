@@ -50,6 +50,15 @@ class DashboardTests(unittest.TestCase):
         controller.run()
         return self.root/'one/run.json'
 
+    def test_static_responses_disable_caching_as_well_as_json(self):
+        handler = object.__new__(server.create_handler(self.root))
+        handler.request_version = 'HTTP/1.1'
+        handler.wfile = io.BytesIO()
+        handler._headers_buffer = []
+        handler.end_headers()
+        self.assertIn(b'Cache-Control: no-cache, no-store, must-revalidate\r\n',
+                      handler.wfile.getvalue())
+
     def test_history_uses_same_continuation_validation_as_cli(self):
         path = self.saved_session()
         status, data = self.request('/api/runs/one', get=True)
