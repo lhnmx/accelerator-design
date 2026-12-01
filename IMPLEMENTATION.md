@@ -206,6 +206,13 @@ controller still validates every response locally. A schema rejection does not
 trigger an implicit retry or format fallback. Model availability is not inferred
 from its name.
 
+For controller action decisions, strict schemas enumerate the current incumbent,
+recorded repairable parents, and null (for stop). Repair is excluded when no
+repairable candidate exists. The schema is rebuilt for each decision; stale
+history cannot add a parent. The controller still checks the action-parent
+pairing and exploration requirements, including responses in JSON-object mode.
+Run metadata records this as `response_schema_policy: legal-action-parents-v2`.
+
 Live commands require `--live --provider openai --model MODEL`, plus:
 
 - `--dollars-per-run AMOUNT`

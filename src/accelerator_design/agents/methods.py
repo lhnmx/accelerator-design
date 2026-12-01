@@ -61,7 +61,10 @@ class AgentMethod:
         messages = [{"role": "system", "content": contract}]
         messages += [historical_summary(m) for m in history[-self.history_messages:]]
         messages += [{"role": "user", "content": prompt}]
-        options = {'response_schema': role_schema(output_role or role, self.length)} if self.response_format == 'json_schema' else {}
+        options = {}
+        if self.response_format == 'json_schema':
+            options['response_schema'] = role_schema(
+                output_role or role, self.length, action_options=payload.get('action_options'))
         answer = self.service.complete(key, messages, max_completion_tokens=self.completion_tokens, json_mode=True, **options)
         if answer.finish_reason != "stop":
             raise ValueError("Incomplete model response: " + answer.finish_reason)

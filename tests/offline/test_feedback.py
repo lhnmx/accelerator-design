@@ -196,8 +196,8 @@ class FeedbackTests(unittest.TestCase):
 
 class AgentFeedbackTests(unittest.TestCase):
     def test_rejected_action_feedback_reaches_model_and_clears_after_recovery(self):
-        for single in (False, True):
-            with self.subTest(single=single), tempfile.TemporaryDirectory() as tmp:
+        for single, response_format in product((False, True), ('json_object', 'json_schema')):
+            with self.subTest(single=single, response_format=response_format), tempfile.TemporaryDirectory() as tmp:
                 incumbent = digest(render(1))
                 replies = [
                     {"action": "repair", "parent": incumbent, "reason": "baseline misses target"},
@@ -214,7 +214,7 @@ class AgentFeedbackTests(unittest.TestCase):
                 service = MagicMock(model="offline-test")
                 service.complete.side_effect = [NS(content=json.dumps(reply), finish_reason="stop")
                                                 for reply in replies]
-                method = AgentMethod(service, 16, single=single)
+                method = AgentMethod(service, 16, single=single, response_format=response_format)
                 run = Controller(Path(tmp)/"run", FakeEvaluator(), method, RunConfig(
                     "test", method="single-agent" if single else "four-agent",
                     candidate_limit=2, min_candidates=2, target_latency=8)).run()

@@ -77,6 +77,34 @@ class SDKTransportTests(unittest.TestCase):
             self.assertEqual(record['resolved_model'], 'gpt-4o-2024-08-06')
             self.assertEqual(record['state'], 'reported')
 
+    def test_action_schema_tracks_current_legal_parents_in_both_agent_modes(self):
+        incumbent, failed, next_best = 'a'*64, 'b'*64, 'c'*64
+        for single in (False, True):
+            with self.subTest(single=single):
+                method = AgentMethod(self.service, 16, single=single)
+                body = completion(json.dumps({'action':'stop', 'parent':None, 'reason':'offline'}))
+                states = [
+                    {'explore_parent':incumbent, 'repair_parents':[]},
+                    {'explore_parent':incumbent, 'repair_parents':[failed, failed]},
+                    {'explore_parent':next_best, 'repair_parents':[failed]},
+                ]
+                with sdk_transport(lambda req: httpx2.Response(200, json=body)) as (calls, _, _):
+                    for options in states:
+                        method.action({'action_options':options})
+                    schemas = [json.loads(call.content)['response_format']['json_schema']['schema']
+                               for call in calls]
+                    for schema in schemas:
+                        self.assertFalse(schema['additionalProperties'])
+                        self.assertEqual(schema['required'], ['action', 'parent', 'reason'])
+                    props = [schema['properties'] for schema in schemas]
+                    self.assertEqual(props[0]['action']['enum'], ['explore', 'stop'])
+                    self.assertEqual(props[0]['parent']['enum'], [incumbent, None])
+                    self.assertEqual(props[1]['action']['enum'], ['explore', 'repair', 'stop'])
+                    self.assertEqual(props[1]['parent']['enum'], [incumbent, failed, None])
+                    self.assertEqual(props[2]['parent']['enum'], [next_best, failed, None])
+                # The fixture closes SDK clients; use a new service for the next mode.
+                self.service = LLMService(self.tracker, 'gpt-4o', timeout=1)
+
     def test_retryable_http_failures_are_not_retried_and_unknown_usage_stays_reserved(self):
         for status in (429, 500, 503):
             with self.subTest(status=status):

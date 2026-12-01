@@ -25,7 +25,7 @@ def object_schema(properties):
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
 
-def role_schema(role, length):
+def role_schema(role, length, *, action_options=None):
     text = {'type': 'string'}
     if role == 'designer':
         schema = object_schema({
@@ -38,6 +38,12 @@ def role_schema(role, length):
     elif role == 'orchestrator':
         schema = object_schema({'action': {'type': 'string', 'enum': ['explore', 'repair', 'stop']},
                                 'parent': {'type': ['string', 'null']}, 'reason': text})
+        if action_options is not None:
+            repair_parents = action_options['repair_parents']
+            schema['properties']['parent']['enum'] = list(dict.fromkeys(
+                [action_options['explore_parent'], *repair_parents, None]))
+            if not repair_parents:
+                schema['properties']['action']['enum'] = ['explore', 'stop']
     elif role == 'tester':
         vector = {'type': 'array', 'items': {'type': 'integer', 'minimum': -128, 'maximum': 127},
                   'minItems': length, 'maxItems': length}
