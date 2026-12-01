@@ -7,7 +7,8 @@ measures generic cells and logic depth. A dashboard shows attempts, the selected
 design, and cumulative token/cost accounting.
 
 See [implementation and experiment details](IMPLEMENTATION.md) and the
-[dashboard guide](dashboard/README.md). The original waveform demo is retained
+[implemented architecture and recurring loop](docs/architecture.md), or use the
+[dashboard guide](dashboard/README.md) to run a demo. The original waveform demo is retained
 below. Cycle counts and logic depth are proxies, not physical timing results.
 
 ## Setup

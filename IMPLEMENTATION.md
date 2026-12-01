@@ -29,8 +29,8 @@ Offline tests and sweep results do not establish multi-agent superiority.
   Malformed candidate proposals consume attempts. Invalid orchestrator actions
   stop after three consecutive failures. Every model request receives a reservation.
 
-These are the planned template fallback and implementation choices, not evidence
-that any real comparison has already run.
+These implementation choices are separate from the validation results recorded
+below.
 
 ## Setup
 
@@ -42,8 +42,9 @@ uv sync
 ```
 
 The offline evaluator/controller does not need an OpenAI client. Live runs
-lazily import the OpenAI dependency; token-count tests use the locked tiktoken
-dependency. Python 3.14 is the supported project environment.
+lazily import the OpenAI dependency. The test suite includes SDK transport tests
+using simulated responses and the locked tokenizer dependency; install the project
+dependencies even for these no-cost tests. Python 3.14 is the supported environment.
 The CLI reads environment variables. The local dashboard also reads a repository
 .env file when present, without overriding supplied environment variables. Do not
 commit credentials; the live verification session supplied its key in memory.
@@ -74,7 +75,8 @@ run's `run.json` retains individual candidate measurements, including over-cap
 designs. Hardware checks and sweeps make no model API calls. Missing tools cause
 nonzero exit codes and null performance measurements, not a successful benchmark.
 
-Without uv, the standard-library path is:
+With a Python 3.14 environment and the project dependencies already installed,
+the underlying commands can also be invoked directly:
 
 ```sh
 python3 scripts/check.py --team merge-minds
