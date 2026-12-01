@@ -876,3 +876,32 @@ software methods with 118 subtests pass, including controller finalization and
 verification that no second transport starts. These tests use injected local
 interrupts and make no provider calls. Evidence:
 `build/continued-validation/interrupt-accounting-tests.xml`.
+
+## Repeated comparison and release validation (2026-12-01)
+
+The frozen-source 45-run comparison completed with all 45 selected designs passing
+held-out simulation. Its 30 paid runs recorded 1,183 responses, 3,830,905 tokens and
+$11.2541875 estimated API cost, with no unreconciled usage or budget stops.
+All responses reported the same provider model identifier. The four-agent method
+did not improve median cycle latency over the sweep in this sample. The
+[report and portable evidence](docs/experiments/2026-12-01-min-cycles.md) distinguish
+these optimization results from execution reliability and document rejected
+actions, repeated proposals and verification limits.
+
+The full release check passed 210 methods: 11 unit, 191 offline and 8 hardware
+integration, with no failures, errors or skips. This validation made no model API
+calls. Evidence: `build/allowance-release-validation/validation.json` and
+`build/continued-validation/allowance-full-validation.log`.
+
+The browser also launched an N=32 sweep and continued it from two to four attempts.
+Changing the new-run length selector to 64 before Continue preserved the original
+N=32 workload, and both segments incurred zero API cost. Evidence:
+`build/continued-validation/gui-workload-continuation.json`.
+
+A fresh exhaustive reference evaluated all 195 distinct sources across N=16/32/64
+with no API calls. All designs passed development evaluation, and all three
+selected references passed signed held-out verification. Best feasible cycle
+counts were 2, 2 and 4. The reference's evaluator/template source hashes and
+baseline/tool/settings/cap evidence match the 45-run study; its larger evaluation
+budget is reported separately. Evidence: `build/current-exhaustive-reference/`
+and `build/codex-allowance-comparison/current-reference-audit.json`.

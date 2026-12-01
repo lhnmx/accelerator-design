@@ -11,6 +11,11 @@ See [implementation and experiment details](IMPLEMENTATION.md) and the
 [dashboard guide](dashboard/README.md) to run a demo. The original waveform demo is retained
 below. Cycle counts and logic depth are proxies, not physical timing results.
 
+The [45-run comparison report](docs/experiments/2026-12-01-min-cycles.md) includes
+held-out verification, per-run results and estimated API costs. All selected
+designs passed, but the four-agent method did not beat the free sweep on median
+cycle latency in this sample.
+
 ## Setup
 
 On macOS with Homebrew:
