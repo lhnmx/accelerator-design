@@ -24,7 +24,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 from accelerator_design.core.records import CandidateStore, write_json
-from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit, continuation_budget_issue
+from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit
 from accelerator_design.core.controller import RunConfig
 
 ACTIVE_LOCK = threading.Lock()
@@ -284,18 +284,21 @@ def create_handler(build_dir: Path):
                 if data is None:
                     return self.send_json({"error": "Failed to read run data"}, status=404)
                 data['record_id'] = target.get('record_id', data.get('run_id'))
-                data['continuation_unavailable_reason'] = continuation_budget_issue(data)
+                data['can_continue'] = False
+                data['continuation_unavailable_reason'] = None
+                if data.get('status') in ('paused', 'completed', 'budget_stopped'):
+                    try:
+                        load_previous(target['path'])
+                        data['can_continue'] = True
+                    except (ValueError, OSError, KeyError, TypeError) as error:
+                        data['continuation_unavailable_reason'] = str(error)
                 try:
                     selected = data.get("selected") or {}
                     data["selected_rtl"] = CandidateStore(Path(target["path"]).parent / "candidates").read(selected["candidate_hash"]) if selected.get("candidate_hash") else None
-                    data["can_continue"] = (data.get("schema") == 2 and data.get("status") in ("paused", "completed", "budget_stopped")
-                        and not data['continuation_unavailable_reason']
-                        and bool(data.get("selected")) and bool(data.get("cli_arguments"))
-                        and not (Path(target["path"]).parent / "continued-to.json").exists()
-                        and not (Path(target["path"]).parent.parent / "plan.json").exists())
-                except (ValueError, OSError):
+                except (ValueError, OSError) as error:
                     data["selected_rtl"] = None
                     data["can_continue"] = False
+                    data['continuation_unavailable_reason'] = 'Selected RTL unavailable: ' + str(error)
                 return self.send_json(data)
 
             # Serve static assets

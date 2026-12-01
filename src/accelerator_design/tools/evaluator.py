@@ -90,6 +90,17 @@ def resource_counts(netlist):
     return dict(sorted(counts.items()))
 
 
+def evaluation_fingerprint(settings, versions):
+    """Fingerprint current evaluator code using frozen settings and tool versions.
+
+    This does not execute tools. Continuations still verify live versions and
+    measurements before starting any agent calls.
+    """
+    files = ("evaluator.py", "reference.py", "process.py")
+    implementation = {f: digest(Path(__file__).with_name(f).read_text()) for f in files}
+    return digest({"settings": settings, "tools": versions, "implementation": implementation})
+
+
 class Evaluator:
     def __init__(self, root, config=None, runner=None):
         self.root = Path(root).resolve()
@@ -117,10 +128,7 @@ class Evaluator:
             output = self.run_tool([executable, flag], self.root, self.config.tool_timeout,
                                      "version_" + name)
             self.versions[name] = output.strip()[:4000]
-        files = ("evaluator.py", "reference.py", "process.py")
-        implementation = {f: digest(Path(__file__).with_name(f).read_text()) for f in files}
-        self.config_hash = digest({"settings": asdict(self.config), "tools": self.versions,
-                                   "implementation": implementation})
+        self.config_hash = evaluation_fingerprint(asdict(self.config), self.versions)
 
     def evaluate(self, source, supplemental=None, synthesize=True):
         source_hash = digest(source)

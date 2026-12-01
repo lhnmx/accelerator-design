@@ -6,6 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from accelerator_design.core.controller import Controller, RunConfig
+from accelerator_design.core.records import digest, write_json
+from test_pipeline import FakeEvaluator, SequenceMethod
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('dashboard_server', ROOT/'dashboard/server.py')
@@ -35,6 +38,61 @@ class DashboardTests(unittest.TestCase):
         else:
             handler.do_POST()
         return result[0]
+
+    def saved_session(self):
+        controller = Controller(self.root/'one', FakeEvaluator(), SequenceMethod([2]),
+                                RunConfig('test', candidate_limit=1))
+        controller.data['cli_arguments'] = {'command': 'run'}
+        controller.run()
+        return self.root/'one/run.json'
+
+    def test_history_uses_same_continuation_validation_as_cli(self):
+        path = self.saved_session()
+        status, data = self.request('/api/runs/one', get=True)
+        self.assertEqual(status, 200)
+        self.assertTrue(data['can_continue'])
+        self.assertIsNone(data['continuation_unavailable_reason'])
+        for marker in ('plan.json', 'selection_manifest.json', 'heldout.json'):
+            with self.subTest(marker=marker):
+                (self.root/marker).write_text('{}')
+                status, data = self.request('/api/runs/one', get=True)
+                self.assertFalse(data['can_continue'])
+                self.assertIn('held-out', data['continuation_unavailable_reason'])
+                (self.root/marker).unlink()
+        (path.parent/'continued-to.json').write_text('{}')
+        status, data = self.request('/api/runs/one', get=True)
+        self.assertFalse(data['can_continue'])
+        self.assertIn('latest segment', data['continuation_unavailable_reason'])
+        (path.parent/'continued-to.json').unlink()
+        saved = json.loads(path.read_text())
+        saved['config']['candidate_limit'] = 50
+        write_json(path, saved)
+        status, data = self.request('/api/runs/one', get=True)
+        self.assertFalse(data['can_continue'])
+        self.assertIn('intact', data['continuation_unavailable_reason'])
+
+    def test_evaluator_change_is_visible_and_rejected_without_starting_process(self):
+        path = self.saved_session()
+        saved = json.loads(path.read_text())
+        saved['baseline']['evaluation_settings'] = {'length': 16}
+        saved['baseline']['tool_versions'] = {'iverilog': 'test'}
+        saved.pop('selection_digest')
+        saved['selection_digest'] = digest(saved)
+        write_json(path, saved)
+        before = path.read_bytes()
+        status, data = self.request('/api/runs/one', get=True)
+        self.assertEqual(status, 200)
+        self.assertFalse(data['can_continue'])
+        self.assertIn('Evaluator implementation changed', data['continuation_unavailable_reason'])
+        self.assertIsNotNone(data['selected_rtl'])
+        with patch.object(server.threading, 'Thread') as thread:
+            status, data = self.request('/api/continue', {'run_id': 'one'})
+        self.assertEqual(status, 400)
+        self.assertIn('Evaluator implementation changed', data['error'])
+        thread.assert_not_called()
+        self.assertFalse(server.ACTIVE_STATUS['running'])
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse((path.parent/'continued-to.json').exists())
 
     def test_duplicate_start_is_rejected(self):
         server.ACTIVE_STATUS['running'] = True

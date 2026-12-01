@@ -18,6 +18,32 @@ from accelerator_design.agents.methods import SweepMethod
 
 
 class SessionTests(unittest.TestCase):
+    def test_evaluator_change_rejected_before_claiming_or_launching_child(self):
+        from accelerator_design.tools.evaluator import evaluation_fingerprint
+        with tempfile.TemporaryDirectory() as temp, patch('accelerator_design.cli.Evaluator', FakeEvaluator):
+            with patch('sys.stdout', new=io.StringIO()):
+                main(['run', '--team', 'test', '--output', temp, '--candidates', '1', '--run-id', 'one'])
+            parent = Path(temp)/'test/one/run.json'
+            data = json.loads(parent.read_text())
+            baseline = data['baseline']
+            baseline['evaluation_settings'] = {'length': 16}
+            baseline['tool_versions'] = {'iverilog': 'test', 'vvp': 'test', 'yosys': 'test'}
+            baseline['config_hash'] = evaluation_fingerprint(baseline['evaluation_settings'], baseline['tool_versions'])
+            data.pop('selection_digest')
+            data['selection_digest'] = digest(data)
+            write_json(parent, data)
+            self.assertEqual(load_previous(parent)['run_id'], 'one')
+            before = parent.read_bytes()
+            with patch('accelerator_design.core.sessions.evaluation_fingerprint', return_value='changed'), \
+                 patch('accelerator_design.cli.execute_run') as execute, \
+                 patch('sys.stderr', new=io.StringIO()) as errors, self.assertRaises(SystemExit):
+                main(['run', '--team', 'test', '--output', temp, '--resume', str(parent), '--run-id', 'two'])
+            self.assertIn('Evaluator implementation changed', errors.getvalue())
+            execute.assert_not_called()
+            self.assertFalse((parent.parent/'continued-to.json').exists())
+            self.assertFalse((parent.parent.parent/'two').exists())
+            self.assertEqual(parent.read_bytes(), before)
+
     def test_continuation_requires_remaining_process_budgets(self):
         data = {'config': {'method': 'four-agent'}, 'cli_arguments': {'wall_seconds': 100, 'model_timeout': 30, 'tool_calls': 20},
                 'wall_seconds': 80, 'tool_calls': 10}

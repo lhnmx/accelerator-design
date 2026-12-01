@@ -503,3 +503,29 @@ All seven hardware integration methods and 232 subtests also passed; evidence:
 `build/continued-validation/deadline-hardware-tests.xml`.
 Changing this runner changes the evaluator fingerprint, so historical records
 remain readable but continuations require a fresh session under this evaluator.
+
+## Continuation compatibility preflight (2026-12-01)
+
+CLI and dashboard continuation now compare the saved evaluator fingerprint with
+current code before claiming the parent or launching a child. This local check
+uses saved settings and tool versions; it does not run hardware commands or
+make model requests. Live tool versions and measurements are still revalidated
+when a compatible continuation starts.
+
+The dashboard uses the same finalized-record validator as the CLI, so altered
+records, comparison records, previously continued segments, and incompatible
+evaluator code show an explanation with Continue disabled. Historical results
+and verified RTL remain available for inspection.
+
+Validation: 128 software methods and 79 subtests, 10 dashboard tests, and all
+seven hardware integration methods with 232 subtests passed. A real two-attempt
+sweep continued to four cumulative attempts and 27 cumulative tool calls without
+changing the parent. The original recovered paid run was rejected locally for
+evaluator incompatibility without changing it. Browser checks confirmed the
+disabled control and explanation for that run, and an enabled Continue control
+for the fresh child. No additional paid model requests were made.
+
+Evidence is under `build/continued-validation/`: `continuation-preflight-tests.xml`,
+`continuation-hardware-tests.xml`, and `continuation-preflight-summary.json`.
+The browser check used a temporary server on port 8081, then stopped it. Existing
+dashboard processes load this server-side update when restarted.

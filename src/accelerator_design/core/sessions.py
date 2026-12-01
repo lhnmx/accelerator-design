@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .records import digest
 from .llm import TokenRecord, TokenUsage
+from ..tools.evaluator import evaluation_fingerprint
 
 
 def continuation_budget_issue(data):
@@ -42,6 +43,13 @@ def load_previous(path):
         raise ValueError("Comparison and held-out experiments cannot be continued adaptively")
     if (path.parent / "continued-to.json").exists():
         raise ValueError("This segment already has a continuation; select the latest segment")
+    baseline = data["baseline"]
+    if "evaluation_settings" in baseline or "tool_versions" in baseline:
+        settings, versions = baseline.get("evaluation_settings"), baseline.get("tool_versions")
+        if not settings or not versions:
+            raise ValueError("Saved evaluator metadata is incomplete; start a new session")
+        if evaluation_fingerprint(settings, versions) != baseline.get("config_hash"):
+            raise ValueError("Evaluator implementation changed; start a new session")
     data["source_run"] = str(path)
     return data
 
