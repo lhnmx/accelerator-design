@@ -353,9 +353,18 @@ def summarize(manifest_path, outcomes_path):
                      "wall_seconds": stats([r["wall_seconds"] for r in runs]),
                      "tool_calls": stats([r["tool_calls"] for r in runs if r["tool_calls"] is not None]),
                      "failed_attempts": sum(not a.get("feasible", False) for r in runs for a in r["attempts"])})
-    return {"rows": rows, "complete_heldout": evaluation["complete"], "heldout_integrity": integrity,
+    all_runs = list(source_runs.values())
+    totals = {
+        'scheduled': len(all_runs),
+        'heldout_valid': sum(row['heldout_valid'] for row in rows),
+        'accounted_tokens': sum(run['usage']['accounted_tokens'] for run in all_runs),
+        'estimated_cost_usd': sum(run['usage']['estimated_cost_usd'] for run in all_runs),
+        'requests': sum(len(run.get('usage', {}).get('records', [])) for run in all_runs),
+        'run_statuses': dict(Counter(run['status'] for run in all_runs)),
+    }
+    return {"rows": rows, "totals": totals, "complete_heldout": evaluation["complete"], "heldout_integrity": integrity,
             "heldout_settings_verified": bool(checked_settings) and all(checked_settings),
             "reported_model_identity": reported_model_identity(
                 record for runs in groups.values() for run in runs
                 for record in run.get('usage', {}).get('records', [])),
-            "interpretation": "Descriptive results in a shared template space. Cycles and generic gate counts are not physical speed or area."}
+            "interpretation": "Descriptive results in a shared template space. Cycles and generic cell counts are not physical speed or area."}

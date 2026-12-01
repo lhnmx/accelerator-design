@@ -29,6 +29,7 @@ from accelerator_design.core.controller import RunConfig, now
 from accelerator_design.core.control import (
     control_lock, requested_control, dashboard_state_lock, acquire_dashboard_worker)
 from accelerator_design.core.llm import read_usage_journal
+from accelerator_design.experiments import summarize
 
 ACTIVE_LOCK = threading.Lock()
 
@@ -108,6 +109,21 @@ def matching_runs(runs, identity):
     """Prefer a path-scoped identity; old unambiguous run IDs remain supported."""
     exact = [r for r in runs if r.get('record_id') == identity]
     return exact or [r for r in runs if r['run_id'] == identity]
+
+
+def find_comparisons(build_dir):
+    """List frozen experiments without running evaluation or trusting their metrics."""
+    root = Path(build_dir).resolve()
+    comparisons = []
+    for path in root.glob('**/selection_manifest.json'):
+        try:
+            path.resolve().relative_to(root)
+            comparisons.append({'comparison_id': path.parent.relative_to(root).as_posix(),
+                                'path': str(path), 'mtime': path.stat().st_mtime,
+                                'heldout_available': (path.parent/'heldout.json').is_file()})
+        except (ValueError, OSError):
+            continue
+    return sorted(comparisons, key=lambda item: item['mtime'], reverse=True)
 
 
 def record_worker_exit(run_path, returncode):
@@ -399,6 +415,29 @@ def create_handler(build_dir: Path):
             if path == "/api/runs":
                 runs = find_runs(build_dir)
                 return self.send_json({"runs": runs})
+
+            if path == '/api/comparisons':
+                return self.send_json({'comparisons': [
+                    {key: value for key, value in item.items() if key != 'path'}
+                    for item in find_comparisons(build_dir)]})
+
+            if path == '/api/comparison':
+                identity = urllib.parse.parse_qs(parsed.query).get('id', [None])[0]
+                target = next((item for item in find_comparisons(build_dir)
+                               if item['comparison_id'] == identity), None)
+                if target is None:
+                    return self.send_json({'error': 'Comparison not found'}, 404)
+                if not target['heldout_available']:
+                    return self.send_json({'error': 'Selections are frozen; held-out outcomes are not available yet'}, 409)
+                try:
+                    manifest = Path(target['path'])
+                    evidence = json.loads(manifest.read_text())
+                    for entry in evidence['runs']:
+                        Path(entry['run']).resolve().relative_to(Path(build_dir).resolve())
+                    report = summarize(manifest, manifest.parent/'heldout.json')
+                    return self.send_json(dict(report, comparison_id=identity))
+                except (ValueError, OSError, KeyError, TypeError) as error:
+                    return self.send_json({'error': 'Cannot verify comparison: ' + str(error)}, 422)
 
             if path.startswith("/api/runs/"):
                 run_id = urllib.parse.unquote(path[len("/api/runs/"):])

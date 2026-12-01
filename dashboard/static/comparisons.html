@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChipStudio · Method Comparisons</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="min-h-screen antialiased">
+  <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3">
+    <a href="/" class="text-sm font-semibold text-slate-900">ChipStudio</a>
+    <a href="/" class="text-xs border border-slate-200 rounded-lg px-3 py-2">Back to runs</a>
+  </header>
+  <main class="max-w-6xl mx-auto px-6 py-7 space-y-5">
+    <div>
+      <h1 class="text-xl font-semibold">Compare methods</h1>
+      <p class="text-sm text-slate-500 mt-1">Results from frozen experiments, including unsuccessful runs. Viewing reports makes no model requests.</p>
+    </div>
+    <section class="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-3 items-end">
+      <label class="flex-1 min-w-0 text-xs font-medium">Experiment
+        <select id="experiment" class="block w-full border border-slate-200 rounded-lg px-3 py-2 mt-1 text-xs truncate" aria-label="Experiment"></select>
+      </label>
+      <button id="refresh" class="border border-slate-200 rounded-lg px-3 py-2 text-xs">Refresh</button>
+    </section>
+    <p id="loading" hidden role="status" class="text-sm text-slate-500">Verifying saved evidence…</p>
+    <p id="report-error" hidden role="alert" class="bg-amber-50 text-amber-900 rounded-xl p-4 text-sm"></p>
+    <div id="report" hidden class="space-y-5">
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Scheduled runs</p><p id="scheduled" class="text-2xl font-semibold mt-1"></p></div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Valid held-out selections</p><p id="valid" class="text-2xl font-semibold mt-1"></p></div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Accounted API tokens</p><p id="tokens" class="text-2xl font-semibold mt-1"></p></div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Total estimated API cost</p><p id="cost" class="text-2xl font-semibold mt-1"></p></div>
+      </section>
+      <section class="bg-white border border-slate-200 rounded-xl p-4 space-y-2 text-xs text-slate-600">
+        <p id="completion"></p><p id="requests"></p><p id="run-statuses"></p>
+        <p><span class="font-medium">Reported model:</span> <span id="model"></span></p>
+        <p><span id="integrity"></span> <span id="settings"></span></p>
+        <p>Valid selections pass held-out simulation and meet the run's constraints. Costs include unsuccessful runs.</p>
+      </section>
+      <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200"><h2 class="text-sm font-semibold">Results by workload and method</h2><p class="text-xs text-slate-500 mt-1">Metrics are median [minimum, maximum] over valid selections. API cost is the median over all scheduled runs.</p></div>
+        <div class="overflow-x-auto"><table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 text-slate-500"><tr><th class="px-3 py-3">N</th><th class="px-3 py-3">Method</th><th class="px-3 py-3">Goal</th><th class="px-3 py-3">Valid / scheduled</th><th class="px-3 py-3">Goal value</th><th class="px-3 py-3">Cycles</th><th class="px-3 py-3">Generic cells</th><th class="px-3 py-3">Median API estimate</th></tr></thead>
+          <tbody id="comparison-rows"></tbody>
+        </table></div>
+      </section>
+      <p id="interpretation" class="text-xs text-slate-500"></p>
+    </div>
+  </main>
+  <script src="comparison-view.js"></script>
+  <script src="comparisons.js"></script>
+</body>
+</html>

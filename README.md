@@ -41,6 +41,8 @@ Open `http://127.0.0.1:8080`, choose **Sweep · no API cost**, then click **Run*
 The default six-attempt search displays measured candidates and the selected
 Verilog. **Pause** stops at an operation boundary; **Continue** creates a linked
 segment with the incumbent, history and cumulative usage; **Stop** is terminal.
+Use **Compare methods** to inspect frozen experiment summaries and costs across
+methods. Viewing a report makes no model requests.
 
 For **4-Agent AI** or **Single Agent**, configure `OPENAI_API_KEY` in the server
 environment and enter the model, token/dollar limits and price estimates.

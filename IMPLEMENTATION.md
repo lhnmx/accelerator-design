@@ -905,3 +905,19 @@ counts were 2, 2 and 4. The reference's evaluator/template source hashes and
 baseline/tool/settings/cap evidence match the 45-run study; its larger evaluation
 budget is reported separately. Evidence: `build/current-exhaustive-reference/`
 and `build/codex-allowance-comparison/current-reference-audit.json`.
+
+## Read-only comparison dashboard (2026-12-01)
+
+The dashboard now lists frozen comparisons and validates their evidence before
+showing summary metrics. Reports include total scheduled/valid selections, all
+run statuses, token and estimated-cost totals including unsuccessful runs, and
+per-method median/range values. Partial and legacy evidence remain labeled;
+corrupt evidence returns an error rather than guessed metrics. Scoped identities
+support nested build directories and a dashboard pointed at one experiment root.
+Viewing or refreshing a report cannot schedule model or hardware work.
+
+Validation: 207 software methods with 118 subtests and all 18 dashboard tests
+passed. Browser checks displayed the complete 45/45 study with 3,830,905 tokens
+and $11.2542 rounded estimated cost, plus the separate minimum-cell study's 8/9
+valid selections and failed-run cost. Reload preserved the selected experiment.
+Evidence: `build/continued-validation/comparison-dashboard-tests.xml`.
