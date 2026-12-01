@@ -212,8 +212,18 @@ class AgentFeedbackTests(unittest.TestCase):
                     {"interpretation": "correct"},
                 ]
                 service = MagicMock(model="offline-test")
-                service.complete.side_effect = [NS(content=json.dumps(reply), finish_reason="stop")
-                                                for reply in replies]
+                sequence = iter(replies)
+                def complete(role, messages, **kwargs):
+                    reply = next(sequence)
+                    if response_format == 'json_schema' and 'lanes' in reply:
+                        table = json.loads(messages[-1]['content'].split('\nDATA:\n', 1)[1])['untested_architectures']
+                        wanted = dict(lanes=reply['lanes'], topology='ripple', pipelined=False,
+                                      storage_mode='mux', adder_type='behavioral')
+                        choice = next(dict(zip(table['columns'], row))['choice'] for row in table['rows']
+                                      if all(dict(zip(table['columns'], row))[k] == v for k,v in wanted.items()))
+                        reply = {'choice':choice, 'hypothesis':reply['hypothesis']}
+                    return NS(content=json.dumps(reply), finish_reason='stop')
+                service.complete.side_effect = complete
                 method = AgentMethod(service, 16, single=single, response_format=response_format)
                 run = Controller(Path(tmp)/"run", FakeEvaluator(), method, RunConfig(
                     "test", method="single-agent" if single else "four-agent",

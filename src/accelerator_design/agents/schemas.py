@@ -25,16 +25,22 @@ def object_schema(properties):
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
 
-def role_schema(role, length, *, action_options=None):
+def role_schema(role, length, *, action_options=None, architecture_count=None):
     text = {'type': 'string'}
     if role == 'designer':
-        schema = object_schema({
-            'lanes': {'type': 'integer', 'enum': legal_lanes(length)},
-            'topology': {'type': 'string', 'enum': list(LEGAL_TOPOLOGIES)},
-            'pipelined': {'type': 'boolean'},
-            'storage_mode': {'type': 'string', 'enum': list(LEGAL_STORAGE_MODES)},
-            'adder_type': {'type': 'string', 'enum': list(LEGAL_ADDER_TYPES)},
-            'hypothesis': text})
+        if architecture_count is not None:
+            if type(architecture_count) is not int or architecture_count <= 0:
+                raise ValueError('No untested architecture choices available')
+            schema = object_schema({'choice': {'type': 'integer', 'enum': list(range(architecture_count))},
+                                    'hypothesis': text})
+        else:
+            schema = object_schema({
+                'lanes': {'type': 'integer', 'enum': legal_lanes(length)},
+                'topology': {'type': 'string', 'enum': list(LEGAL_TOPOLOGIES)},
+                'pipelined': {'type': 'boolean'},
+                'storage_mode': {'type': 'string', 'enum': list(LEGAL_STORAGE_MODES)},
+                'adder_type': {'type': 'string', 'enum': list(LEGAL_ADDER_TYPES)},
+                'hypothesis': text})
     elif role == 'orchestrator':
         schema = object_schema({'action': {'type': 'string', 'enum': ['explore', 'repair', 'stop']},
                                 'parent': {'type': ['string', 'null']}, 'reason': text})

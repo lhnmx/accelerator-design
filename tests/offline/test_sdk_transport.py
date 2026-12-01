@@ -77,6 +77,20 @@ class SDKTransportTests(unittest.TestCase):
             self.assertEqual(record['resolved_model'], 'gpt-4o-2024-08-06')
             self.assertEqual(record['state'], 'reported')
 
+    def test_sdk_transports_indexed_design_and_maps_only_the_current_table(self):
+        choices = [dict(lanes=n, topology='ripple', pipelined=False,
+                        storage_mode='mux', adder_type='behavioral') for n in (2, 4)]
+        body = completion('{"choice":1,"hypothesis":"more lanes"}')
+        with sdk_transport(lambda req: httpx2.Response(200, json=body)) as (calls, _, _):
+            proposal = AgentMethod(self.service, 16).proposal({'untested_architectures':choices})
+            sent = json.loads(calls[0].content)
+            self.assertEqual(sent['response_format']['json_schema']['schema']['properties']['choice']['enum'], [0, 1])
+            payload = json.loads(sent['messages'][-1]['content'].split('\nDATA:\n', 1)[1])
+            self.assertEqual(payload['untested_architectures']['rows'][1],
+                             [1, 4, 'ripple', False, 'mux', 'behavioral'])
+            self.assertEqual(proposal, dict(choices[1], hypothesis='more lanes'))
+            self.assertEqual(self.journal()['reported_tokens'], 15)
+
     def test_action_schema_tracks_current_legal_parents_in_both_agent_modes(self):
         incumbent, failed, next_best = 'a'*64, 'b'*64, 'c'*64
         for single in (False, True):
@@ -178,8 +192,7 @@ class SDKTransportTests(unittest.TestCase):
                         return httpx2.Response(429,json={'error':{'message':'injected','type':'offline'}})
                     answers = {
                         'accelerator_orchestrator': {'action':'explore','parent':payload.get('best_hash'),'reason':'offline'},
-                        'accelerator_designer': {'lanes':2,'topology':'ripple','pipelined':False,
-                            'storage_mode':'mux','adder_type':'behavioral','hypothesis':'offline'},
+                        'accelerator_designer': {'choice':0,'hypothesis':'offline'},
                         'accelerator_tester': {'cases':[],'diagnosis':'offline'},
                         'accelerator_benchmarker': {'interpretation':'offline'}}
                     return httpx2.Response(200,json=completion(json.dumps(answers[role])))

@@ -71,6 +71,7 @@ def role_payload(role, payload):
     by the real simulator. Tester inputs still go through the fixed reference.
     """
     data = compact(payload)
+    indexed_choices = data.pop('architecture_choice_count', None) is not None
     length, target = data.get('length'), data.get('target_latency')
     if (role in ('orchestrator', 'designer', 'tester')
             and type(length) is int and type(target) is int):
@@ -88,8 +89,9 @@ def role_payload(role, payload):
         data['untested_architecture_count'] = len(untested)
     if untested is not None and role == 'designer':
         data['untested_architectures'] = {
-            'columns': list(ARCHITECTURE_KEYS),
-            'rows': [[p[k] for k in ARCHITECTURE_KEYS] for p in untested],
+            'columns': (['choice'] if indexed_choices else []) + list(ARCHITECTURE_KEYS),
+            'rows': [([index] if indexed_choices else []) + [p[k] for k in ARCHITECTURE_KEYS]
+                     for index, p in enumerate(untested)],
             'meaning': 'Each row generates distinct, unevaluated RTL. Select one complete row. '
                        'Different parameter combinations can generate identical RTL.',
         }

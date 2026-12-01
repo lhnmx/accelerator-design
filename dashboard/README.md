@@ -116,7 +116,9 @@ controller, or runtime dependencies, an identified session requires a fresh run;
 the dashboard explains the mismatch before launching work.
 
 New AI sessions default to 100,000 tokens. Supported GPT-4o/4.1 models use strict
-role schemas to constrain architecture enums and exact signed input-vector
-sizes; other models use JSON-object mode by default. CLI users can explicitly
+role schemas to select an indexed row from the current untested architecture
+table and constrain exact signed input-vector sizes. The controller maps choices
+to trusted parameters and still validates feasibility. Other models use JSON-object
+mode with parameter proposals and controller duplicate detection. CLI users can explicitly
 select `--response-format json_schema` or `json_object`. Schema constraints do
 not replace controller validation or real hardware evaluation.

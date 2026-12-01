@@ -67,7 +67,8 @@ class AgentMethod:
         options = {}
         if self.response_format == 'json_schema':
             options['response_schema'] = role_schema(
-                output_role or role, self.length, action_options=payload.get('action_options'))
+                output_role or role, self.length, action_options=payload.get('action_options'),
+                architecture_count=payload.get('architecture_choice_count'))
         answer = self.service.complete(key, messages, max_completion_tokens=self.completion_tokens, json_mode=True, **options)
         if answer.finish_reason != "stop":
             raise ValueError("Incomplete model response: " + answer.finish_reason)
@@ -97,7 +98,24 @@ class AgentMethod:
         return reply
 
     def proposal(self, state):
-        reply = self.ask("designer",
+        choices = state.get('untested_architectures') if self.response_format == 'json_schema' else None
+        if choices is not None:
+            if not choices:
+                raise ValueError('No untested architecture choices available')
+            choices = [dict(choice) for choice in choices]
+            reply = self.ask('designer',
+                'Return {"choice":integer,"hypothesis":text}. Select the choice number from one '
+                'complete row of the CURRENT untested_architectures table. Choice numbers are '
+                'local to this request and may change on the next request. Do not invent parameter '
+                'combinations or reuse a choice number from historical tasks.',
+                dict(state, untested_architectures=choices, architecture_choice_count=len(choices)))
+            index = reply.get('choice')
+            if (set(reply) != {'choice', 'hypothesis'} or type(index) is not int
+                    or not 0 <= index < len(choices)):
+                raise ValueError('Invalid architecture choice')
+            reply = dict(choices[index], hypothesis=reply['hypothesis'])
+        else:
+            reply = self.ask("designer",
                          'Return {"lanes":integer, "topology":"ripple"|"tree", "pipelined":boolean, '
                          '"storage_mode":"mux"|"shift", "adder_type":"behavioral"|"carry_save", "hypothesis":text}. '
                          'Legal lanes: ' + str(legal_lanes(self.length)) +

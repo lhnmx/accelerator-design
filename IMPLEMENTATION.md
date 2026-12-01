@@ -211,7 +211,15 @@ recorded repairable parents, and null (for stop). Repair is excluded when no
 repairable candidate exists. The schema is rebuilt for each decision; stale
 history cannot add a parent. The controller still checks the action-parent
 pairing and exploration requirements, including responses in JSON-object mode.
-Run metadata records this as `response_schema_policy: legal-action-parents-v2`.
+Strict Designer requests select an integer `choice` from the current table of
+distinct untested RTL rows. The adapter maps that choice to trusted parameters;
+models cannot supply overrides alongside the choice. Each request gets a fresh
+index range and table, and the range is checked locally after the paid response.
+An empty table makes no request. Evaluated sources are absent, while proposals
+whose testing never completed remain available. JSON-object mode retains the
+parameter interface and controller duplicate detection. Strict run metadata uses
+`response_schema_policy: legal-actions-indexed-designs-v3`; JSON-object mode has
+no response-schema policy.
 
 Live commands require `--live --provider openai --model MODEL`, plus:
 
@@ -574,7 +582,7 @@ and script are under `build/prompt-context-validation/`; no paid request or
 hardware evaluation was used. Earlier published experiments retain their frozen
 context implementations.
 
-The current `compact-cycle-options-v4` policy additionally gives Orchestrator,
+The `compact-cycle-options-v4` policy additionally gives Orchestrator,
 Designer and Tester the lane choices that can meet an explicit cycle ceiling,
 separately for pipelined and unpipelined templates. For N=32 and a four-cycle
 ceiling, the lists are `[8, 16, 32]` unpipelined and `[16, 32]` pipelined.
@@ -587,6 +595,10 @@ The guidance was checked against all 195 existing exhaustive measurements at
 cycle ceilings 1, 2 and 4 (585 comparisons, all agreeing). This read-only check
 validates the arithmetic guidance against saved measurements; it is not a new
 hardware run or evidence that agents will choose better designs.
+The current `compact-indexed-designs-v5` retains this guidance and adds a `choice`
+column to strict Designer tables. The column is local to one request; old index
+values cannot identify a previously evaluated source. This enforces selection
+from the current table, but does not guarantee a feasible or optimal design.
 
 Tests passed: 135 software methods with 87 subtests and 11 dashboard tests.
 Coverage includes source-equivalent parameters, retained request charges,
