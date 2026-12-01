@@ -16,7 +16,7 @@ from .core.llm import BudgetExceededError, BudgetTracker, LLMService
 from .core.records import digest, write_json, write_json_exclusive
 from .core.provenance import implementation_identity
 from .core.sessions import load_previous, restore_usage, revised_limits, continuation_attempt_limit
-from .experiments import freeze_manifest, heldout, summarize
+from .experiments import freeze_manifest, heldout, summarize, reported_model_identity
 from .tools.evaluator import EvaluationConfig, Evaluator
 from .tools.process import ToolRunner
 
@@ -252,10 +252,14 @@ def main(argv=None):
                 "implementation": implementation}
         plan["digest"] = digest(plan)
         write_json(root / "plan.json", plan)
+        inference_records = []
         for run_path, spec in zip(runs, planned):
             repetition = int(run_path.parent.name.split("-r")[1].split("-")[0])
-            execute_run(args, run_path.parent, spec["method"], spec["length"], args.seed+repetition,
-                        expected_implementation=implementation)
+            outcome = execute_run(args, run_path.parent, spec["method"], spec["length"], args.seed+repetition,
+                                  expected_implementation=implementation)
+            inference_records.extend(outcome.get('usage', {}).get('records', []))
+            if reported_model_identity(inference_records)['status'] == 'mixed':
+                raise ValueError('Provider-reported model identity changed; comparison stopped before another run')
         if implementation_identity() != implementation:
             raise ValueError('Implementation changed during comparison; held-out evaluation was not started')
         manifest = freeze_manifest(root, runs, planned)

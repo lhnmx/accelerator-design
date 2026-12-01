@@ -793,3 +793,22 @@ checks, protocol/arithmetic fault rejection, and recurring SDK/hardware sessions
 The 13 dashboard tests also passed. No live model calls were made. The complete
 report is `build/recurring-release-validation/validation.json`; detailed output
 is `build/continued-validation/full-validation.log`.
+
+## Provider-reported model identity (2026-12-01)
+
+Comparison validation now checks model identifiers reported by returned responses,
+in addition to requested aliases and inference settings. A change stops the CLI
+before another scheduled run; selection freeze also rejects mixed identifiers
+before acquiring claims or exposing held-out inputs. Manifests and summaries
+include the reported identifiers and response counts.
+
+Missing legacy identifiers remain explicitly unavailable. Transport failures that
+return no response do not invent an identity, and no-inference sweeps report the
+check as not applicable. Verification concerns the provider's reported identifier,
+not an independently verified model-weight snapshot.
+
+Validation: 188 software methods with 104 subtests passed. Tests cover different
+reported models under one requested alias, changes within a run, early comparison
+termination, matching manifest/report evidence, missing legacy metadata and
+transport-only reservations. Evidence:
+`build/continued-validation/model-identity-tests.xml`.

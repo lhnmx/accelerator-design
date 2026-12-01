@@ -21,6 +21,27 @@ def verify_run(run):
         raise ValueError("Run was changed after selection freeze")
 
 
+def reported_model_identity(records):
+    """Summarize identifiers reported by responses, without guessing absent IDs."""
+    identities = set()
+    requests = returned = unidentified = 0
+    for record in records:
+        requests += 1
+        model = record.get('resolved_model')
+        has_response = record.get('usage_known', True) or record.get('response_id') or model
+        if has_response:
+            returned += 1
+            if isinstance(model, str) and model.strip():
+                identities.add(model)
+            else:
+                unidentified += 1
+    status = ('mixed' if len(identities) > 1 else 'not_applicable' if requests == 0
+              else 'unavailable' if not returned or unidentified else 'verified')
+    return {'status': status, 'reported_model_ids': sorted(identities),
+            'requests': requests, 'returned_responses': returned,
+            'unidentified_responses': unidentified}
+
+
 def _claim_selections(entries, manifest_path, manifest_digest, *, allow_existing=False):
     """Share the exclusive continuation claim so a session can never branch after freeze."""
     created = []
@@ -76,6 +97,7 @@ def freeze_manifest(root, runs, planned):
     common_policy = None
     common_spaces = {}
     implementations = []
+    inference_records = []
     run_ids = set()
     for path, expected in zip(runs, planned):
         data = json.loads(Path(path).read_text())
@@ -116,9 +138,14 @@ def freeze_manifest(root, runs, planned):
             if common_models is not None and common_models != inference:
                 raise ValueError("Agent methods must use matched models, prices and inference budgets")
             common_models = inference
+        inference_records.extend(data.get('usage', {}).get('records', []))
         entries.append({"run": str(Path(path).resolve()), "selection_digest": data["selection_digest"],
                         "scheduled": expected})
+    reported_identity = reported_model_identity(inference_records)
+    if reported_identity['status'] == 'mixed':
+        raise ValueError('Provider-reported model identities differ; refuse to freeze a mixed-model comparison')
     manifest = {"frozen_at": now(), "runs": entries,
+                "reported_model_identity": reported_identity,
                 "implementation": implementations[0],
                 "implementation_verified": implementations[0] is not None}
     manifest["digest"] = digest(manifest)
@@ -238,4 +265,7 @@ def summarize(manifest_path, outcomes_path):
                      "tool_calls": stats([r["tool_calls"] for r in runs if r["tool_calls"] is not None]),
                      "failed_attempts": sum(not a.get("feasible", False) for r in runs for a in r["attempts"])})
     return {"rows": rows, "complete_heldout": evaluation["complete"],
+            "reported_model_identity": reported_model_identity(
+                record for runs in groups.values() for run in runs
+                for record in run.get('usage', {}).get('records', [])),
             "interpretation": "Descriptive results in a shared template space. Cycles and generic gate counts are not physical speed or area."}
