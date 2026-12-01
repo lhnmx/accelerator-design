@@ -664,3 +664,28 @@ after selection freeze. This is a pipeline check. Evidence:
 `build/continued-validation/usage-journal-tests.xml`,
 `build/usage-journal-validation/{live-audit,summary,heldout}.json`, and
 `build/live-run/run-6950f3370f57`. The live dashboard was restarted on port 8080.
+
+## Dashboard restart recovery (2026-12-01)
+
+Dashboard launches now take a shared-directory worker lease before spawning.
+The child inherits the open lock descriptor and owns its own process session,
+so server exit does not release admission or interrupt the worker. A separate
+short-lived state lock protects runtime identity publication and inspection.
+A restarted dashboard discovers the exact scoped run and restores controls;
+another server cannot launch a duplicate, even before the first checkpoint.
+Ownership uses the kernel lock rather than PID polling or heartbeat guesses.
+
+Once the lease is released, unfinished records receive an interruption sidecar
+without rewriting checkpoints. An unavailable exit code stays explicitly unknown.
+Finalized records remain authoritative. Stop cannot be overwritten by a later
+Pause from another browser or server. Independent CLI runs are outside this
+dashboard admission mechanism.
+
+Validation includes real orphaned subprocesses during startup, final-role Pause,
+worker crash, duplicate admission races, and invalid persisted identities. A
+temporary HTTP dashboard launched a real N=64 hardware worker, was killed with
+SIGKILL, and reconnected on restart. Duplicate Run returned 409; Pause finalized
+the original, Continue created a linked segment, and Stop terminated it. Parent
+bytes stayed unchanged and no API calls were made. Evidence:
+`build/dashboard-restart-validation/summary.json` and
+`build/continued-validation/dashboard-recovery-tests.xml`.

@@ -200,6 +200,15 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads((path.parent/'control.json').read_text())['action'], 'pause')
 
+    def test_pause_cannot_cancel_an_acknowledged_stop(self):
+        path = self.root/'active/run.json'; path.parent.mkdir()
+        server.ACTIVE_STATUS.update(running=True, run_path=str(path))
+        self.assertEqual(self.request('/api/stop')[0], 200)
+        status, data = self.request('/api/pause')
+        self.assertEqual(status, 409)
+        self.assertEqual(data['error'], 'Stop already requested')
+        self.assertEqual(json.loads((path.parent/'control.json').read_text())['action'], 'stop')
+
     def test_request_during_final_role_is_acknowledged_and_honored(self):
         for action, expected in (('pause', 'paused'), ('stop', 'stopped')):
             with self.subTest(action=action):

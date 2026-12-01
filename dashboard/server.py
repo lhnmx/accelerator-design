@@ -26,7 +26,8 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from accelerator_design.core.records import CandidateStore, write_json
 from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit
 from accelerator_design.core.controller import RunConfig, now
-from accelerator_design.core.control import control_lock
+from accelerator_design.core.control import (
+    control_lock, requested_control, dashboard_state_lock, acquire_dashboard_worker)
 from accelerator_design.core.llm import read_usage_journal
 
 ACTIVE_LOCK = threading.Lock()
@@ -117,6 +118,61 @@ def record_worker_exit(run_path, returncode):
             'returncode': returncode, 'observed_at': now()})
 
 
+def runtime_record(build_dir):
+    path = build_dir / '.dashboard-active.json'
+    if not path.exists():
+        return None
+    record = json.loads(path.read_text())
+    if not isinstance(record, dict) or record.get('schema') != 1:
+        raise ValueError('Invalid dashboard runtime record')
+    relative = Path(record['record_id'])
+    root = (build_dir / relative).resolve()
+    if (relative.is_absolute() or '..' in relative.parts or root == build_dir.resolve()
+            or not root.is_relative_to(build_dir.resolve()) or root.name != record['run_id']):
+        raise ValueError('Invalid dashboard worker path')
+    return dict(record, run_path=str(root / 'run.json'))
+
+
+def finish_orphaned_record(record):
+    """A released inherited lease proves the owner is gone, without a PID guess."""
+    if record is None:
+        return
+    path = Path(record['run_path'])
+    data = get_run_details(path) or {}
+    if path.exists() and not data.get('frozen_at') and not (path.parent/'worker-exit.json').exists():
+        record_worker_exit(path, None)
+
+
+def refresh_active_status(build_dir):
+    """Caller holds ACTIVE_LOCK; preserve legacy in-memory state without metadata."""
+    with dashboard_state_lock(build_dir):
+        lease = acquire_dashboard_worker(build_dir)
+        try:
+            record = runtime_record(build_dir)
+            if record is None:
+                if lease is None:
+                    ACTIVE_STATUS.update(running=True, status='running', error=None,
+                                         run_id=None, record_id=None, run_path=None)
+                return
+            if lease is not None:
+                finish_orphaned_record(record)
+            data = get_run_details(Path(record['run_path'])) or {}
+            running = lease is None
+            same_run = ACTIVE_STATUS.get('record_id') == record['record_id']
+            error = ACTIVE_STATUS.get('error') if same_run and not running else None
+            if not running and not data:
+                error = error or 'Worker exited before producing a run record'
+            if not running and data.get('status') == 'interrupted':
+                error = data.get('termination_reason')
+            ACTIVE_STATUS.update(running=running, status='running' if running else data.get('status', 'failed'),
+                run_id=record['run_id'], record_id=record['record_id'], run_path=record['run_path'],
+                error=error, termination_reason=data.get('termination_reason'),
+                pending_control=requested_control(Path(record['run_path']).parent) if running else None)
+        finally:
+            if lease is not None:
+                lease.close()
+
+
 def get_run_details(run_path: Path) -> dict | None:
     """Read full run.json file."""
     if not run_path.exists():
@@ -138,10 +194,13 @@ def get_run_details(run_path: Path) -> dict | None:
                 exit_record = json.loads(exit_path.read_text())
                 if (not isinstance(exit_record, dict) or exit_record.get('schema') != 1
                         or exit_record.get('run_id') != data.get('run_id', run_path.parent.name)
-                        or type(exit_record.get('returncode')) is not int):
+                        or ('returncode' not in exit_record)
+                        or (exit_record['returncode'] is not None and type(exit_record['returncode']) is not int)):
                     raise ValueError('Invalid worker exit record')
                 data['status'] = 'interrupted'
-                data['termination_reason'] = f"Worker exited before finalizing (exit code {exit_record['returncode']})"
+                code = exit_record['returncode']
+                data['termination_reason'] = ('Worker owner exited before finalizing (exit code unavailable)'
+                    if code is None else f'Worker exited before finalizing (exit code {code})')
                 data['worker_exit'] = exit_record
             except (ValueError, OSError, TypeError) as error:
                 data['worker_exit_error'] = str(error)
@@ -182,23 +241,29 @@ def create_handler(build_dir: Path):
                     raise ValueError("Expected a JSON object")
                 if path in ("/api/pause", "/api/stop"):
                     with ACTIVE_LOCK:
+                        refresh_active_status(build_dir)
                         if not ACTIVE_STATUS.get("running"):
                             return self.send_json({"error": "No active run"}, 409)
+                        if not ACTIVE_STATUS.get('run_path'):
+                            return self.send_json({'error': 'Initializing; try again in a moment'}, 409)
                         root = Path(ACTIVE_STATUS["run_path"]).parent
                         if not root.exists():
                             return self.send_json({"error": "Initializing; try again in a moment"}, 409)
                         action = path.rsplit("/", 1)[-1]
                         with control_lock(root):
                             latest = get_run_details(root / 'run.json') or {}
-                            if latest.get('frozen_at'):
+                            if latest.get('frozen_at') or latest.get('status') == 'interrupted':
                                 return self.send_json({'error': 'Session already finalized',
                                                        'status': latest.get('status')}, 409)
+                            if action == 'pause' and requested_control(root) == 'stop':
+                                return self.send_json({'error': 'Stop already requested'}, 409)
                             write_json(root / "control.json", {"action": action})
                         ACTIVE_STATUS["pending_control"] = action
                     return self.send_json({"status": action + "_requested"})
                 if path not in ("/api/start-run", "/api/continue"):
                     return self.send_json({"error": "Endpoint not found"}, 404)
                 with ACTIVE_LOCK:
+                    refresh_active_status(build_dir)
                     if ACTIVE_STATUS.get("running"):
                         return self.send_json({"error": "A session is already running"}, 409)
                     run_id = "run-" + uuid.uuid4().hex[:12]
@@ -262,13 +327,25 @@ def create_handler(build_dir: Path):
                     record_id = run_path.parent.relative_to(build_dir).as_posix()
                     cmd = [sys.executable, "-m", "accelerator_design", "run", *arguments,
                            "--output", str(build_dir), "--run-id", run_id]
+                    with dashboard_state_lock(build_dir):
+                        lease = acquire_dashboard_worker(build_dir)
+                        if lease is None:
+                            return self.send_json({'error': 'A session is already running'}, 409)
+                        try:
+                            finish_orphaned_record(runtime_record(build_dir))
+                            write_json(build_dir/'.dashboard-active.json', {
+                                'schema': 1, 'run_id': run_id, 'record_id': record_id, 'launched_at': now()})
+                        except BaseException:
+                            lease.close()
+                            raise
                     ACTIVE_STATUS.update(running=True, status="running", error=None, run_id=run_id,
                                          record_id=record_id, run_path=str(run_path), pending_control=None)
                     def run_proc():
                         try:
                             env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "src"))
                             proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env,
-                                                  stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                                                  stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                                  pass_fds=(lease.fileno(),), start_new_session=True)
                             record_worker_exit(run_path, proc.returncode)
                             data = get_run_details(run_path) or {}
                             with ACTIVE_LOCK:
@@ -279,7 +356,14 @@ def create_handler(build_dir: Path):
                         except Exception as error:
                             with ACTIVE_LOCK:
                                 ACTIVE_STATUS.update(running=False, status="failed", error=str(error))
-                    threading.Thread(target=run_proc, daemon=True).start()
+                        finally:
+                            lease.close()
+                    try:
+                        threading.Thread(target=run_proc, daemon=True).start()
+                    except BaseException:
+                        lease.close()
+                        ACTIVE_STATUS.update(running=False, status='failed')
+                        raise
                 return self.send_json({"status": "started", "run_id": run_id, "record_id": record_id})
             except (ValueError, TypeError, OSError, KeyError) as error:
                 return self.send_json({"error": str(error)}, 400)
@@ -289,9 +373,15 @@ def create_handler(build_dir: Path):
             path = parsed.path.rstrip("/")
 
             if path == "/api/status":
-                status_payload = dict(ACTIVE_STATUS)
-                if ACTIVE_STATUS.get("run_path"):
-                    latest = get_run_details(Path(ACTIVE_STATUS["run_path"]))
+                with ACTIVE_LOCK:
+                    try:
+                        refresh_active_status(build_dir)
+                    except (ValueError, TypeError, KeyError, OSError) as error:
+                        return self.send_json({'running': True, 'status': 'failed',
+                                               'error': 'Cannot verify active worker: ' + str(error)})
+                    status_payload = dict(ACTIVE_STATUS)
+                if status_payload.get("run_path"):
+                    latest = get_run_details(Path(status_payload["run_path"]))
                     if isinstance(latest, dict):
                         for key in ("phase", "phase_detail", "progress", "termination_reason", "session_id"):
                             status_payload[key] = latest.get(key)
