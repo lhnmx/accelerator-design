@@ -546,13 +546,26 @@ among 35 single-agent attempts. Different template parameter combinations can
 generate the same source, so comparing the parameter dictionaries alone misses
 some repeats.
 
-Agent search now receives a compact table of remaining distinct RTL choices.
+The Designer receives a compact table of remaining distinct RTL choices. The
+Orchestrator receives the remaining count because it chooses an action and
+parent, while the Designer chooses architecture parameters. Legal action parents,
+rejection feedback, constraints and measured history remain available.
 The controller detects repeats by generated source hash before requesting tester
 vectors or running hardware tools. Previously evaluated designs, including the
 baseline and unchanged failed designs, are skipped. Their orchestrator/designer
 usage and attempt charge remain counted. Unevaluated proposals whose tester
 output failed may still be retried. Continuations retain the evaluated set.
 The search policy and context policy are versioned in saved run metadata.
+
+The current context policy is `compact-designer-choices-v3`. Paired local
+measurements of reconstructed initial Orchestrator prompts (same instructions,
+state, no history) reduced estimated tokens from 1,317 to 612 at N=16, 1,470 to
+613 at N=32, and 1,622 to 613 at N=64. The Designer payload was identical before
+and after. These are `o200k_base` tokenizer estimates excluding the unchanged
+schema framing, not provider-reported or whole-run cost savings. The measurement
+and script are under `build/prompt-context-validation/`; no paid request or
+hardware evaluation was used. Earlier published experiments retain their frozen
+context implementations.
 
 Tests passed: 135 software methods with 87 subtests and 11 dashboard tests.
 Coverage includes source-equivalent parameters, retained request charges,

@@ -70,7 +70,10 @@ def role_payload(role, payload):
     """
     data = compact(payload)
     untested = data.pop('untested_architectures', None)
-    if untested is not None and role in ('orchestrator', 'designer'):
+    if untested is not None and role == 'orchestrator':
+        # This role chooses an action and parent, not template parameters.
+        data['untested_architecture_count'] = len(untested)
+    if untested is not None and role == 'designer':
         data['untested_architectures'] = {
             'columns': list(ARCHITECTURE_KEYS),
             'rows': [[p[k] for k in ARCHITECTURE_KEYS] for p in untested],

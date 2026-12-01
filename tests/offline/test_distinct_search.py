@@ -135,14 +135,20 @@ class DistinctSearchTests(unittest.TestCase):
             self.assertEqual(evaluator.calls, 3)  # Baseline, incumbent, new design.
             self.assertEqual(parent.read_bytes(), before)
 
-    def test_option_table_only_goes_to_search_roles(self):
+    def test_designer_gets_choices_while_orchestrator_gets_remaining_count(self):
         options = [{'lanes': 2, 'topology': 'ripple', 'pipelined': False,
                     'storage_mode': 'mux', 'adder_type': 'behavioral'}]
         for role in ('orchestrator', 'designer', 'tester', 'benchmarker'):
             with self.subTest(role=role):
                 payload = role_payload(role, {'untested_architectures': options})
-                if role in ('orchestrator', 'designer'):
+                if role == 'designer':
                     table = payload['untested_architectures']
                     self.assertEqual(dict(zip(table['columns'], table['rows'][0])), options[0])
                 else:
                     self.assertNotIn('untested_architectures', payload)
+                if role == 'orchestrator':
+                    self.assertEqual(payload['untested_architecture_count'], 1)
+                    self.assertEqual(role_payload(role, {'untested_architectures': []})['untested_architecture_count'], 0)
+                else:
+                    self.assertNotIn('untested_architecture_count', payload)
+                self.assertEqual(len(options), 1)
