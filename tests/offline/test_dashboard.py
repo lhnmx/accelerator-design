@@ -80,9 +80,43 @@ class DashboardTests(unittest.TestCase):
         status, data = self.request('/api/runs/one', get=True)
         self.assertEqual(data['selected_rtl'], 'module exact_selected; endmodule')
 
+    def test_history_identity_distinguishes_repeated_comparison_run_ids(self):
+        for group, latency in [('first', 4), ('second', 8)]:
+            path = self.root/group/'n16-r0-sweep/run.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'run_id': 'n16-r0-sweep', 'selected': {'latency': latency}}))
+        status, data = self.request('/api/runs/n16-r0-sweep', get=True)
+        self.assertEqual(status, 409)
+        status, data = self.request('/api/runs/first%2Fn16-r0-sweep', get=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(data['selected']['latency'], 4)
+        self.assertEqual(data['record_id'], 'first/n16-r0-sweep')
+        self.assertEqual(len({r['record_id'] for r in server.find_runs(self.root)}), 2)
+
     def test_pause_writes_only_active_control(self):
         path = self.root/'active/run.json'; path.parent.mkdir()
         server.ACTIVE_STATUS.update(running=True, run_path=str(path))
         status, data = self.request('/api/pause')
         self.assertEqual(status, 200)
         self.assertEqual(json.loads((path.parent/'control.json').read_text())['action'], 'pause')
+
+    def test_continue_requires_explicit_total_budget_extension(self):
+        previous = {'config': {'team': 'test', 'method': 'four-agent', 'candidate_limit': 6},
+            'attempts': [{}]*2, 'status': 'budget_stopped',
+            'cli_arguments': {'tokens': 50000, 'dollars_per_run': 10}}
+        for explicit in (False, True):
+            server.ACTIVE_STATUS.update(running=False)
+            with self.subTest(explicit=explicit), patch.object(server, 'find_runs', return_value=[{'run_id': 'old', 'path': '/fake/run.json'}]), \
+                 patch.object(server, 'load_previous', return_value=previous), \
+                 patch.object(server.threading, 'Thread') as thread, \
+                 patch.dict(server.os.environ, {'OPENAI_API_KEY': 'test-only'}):
+                status, data = self.request('/api/continue', {'run_id': 'old', 'extend_budgets': explicit,
+                    'tokens': 100000, 'dollars': 10})
+                self.assertEqual(status, 200, data)
+                with patch.object(server.subprocess, 'run') as process:
+                    process.return_value.returncode = 0
+                    thread.call_args.kwargs['target']()
+                    command = process.call_args.args[0]
+                    self.assertEqual('--resume-token-limit' in command, explicit)
+                    if explicit:
+                        self.assertEqual(command[command.index('--resume-token-limit')+1], '100000')

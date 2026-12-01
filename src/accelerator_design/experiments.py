@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from dataclasses import replace
 from pathlib import Path
 
-from .core.controller import now
+from .core.controller import candidate_feasible, now
 from .core.records import CandidateStore, digest, write_json
 from .tools.evaluator import Evaluator
 from .tools.process import ToolRunner
@@ -27,11 +27,26 @@ def freeze_manifest(root, runs, planned):
     entries = []
     common_baselines = {}
     common_models = None
+    common_policy = None
+    common_spaces = {}
+    run_ids = set()
     for path, expected in zip(runs, planned):
         data = json.loads(Path(path).read_text())
         verify_run(data)
+        if data['run_id'] in run_ids:
+            raise ValueError("Comparison run identities must be unique")
+        run_ids.add(data['run_id'])
         if any(data["config"][k] != v for k, v in expected.items()):
             raise ValueError("Scheduled run identity mismatch")
+        policy = {k: v for k, v in data['config'].items() if k not in ('team', 'method', 'length')}
+        if common_policy is not None and common_policy != policy:
+            raise ValueError("Comparison goals, constraints and exploration budgets must match")
+        common_policy = policy
+        length = data['config']['length']
+        space = data.get('search_space')
+        if length in common_spaces and common_spaces[length] != space:
+            raise ValueError("Comparison architecture spaces must match at each length")
+        common_spaces[length] = space
         if data["baseline"] and data["baseline"]["status"] == "pass":
             baseline = data["baseline"]
             signature = (baseline["candidate_hash"], baseline["latency"], baseline["resources"],
@@ -117,6 +132,8 @@ def summarize(manifest_path, outcomes_path):
     if evaluation["manifest_digest"] != manifest["digest"]:
         raise ValueError("Held-out results belong to another comparison")
     outcomes = {o["run_id"]: o for o in evaluation["outcomes"]}
+    if len(outcomes) != len(evaluation['outcomes']):
+        raise ValueError("Duplicate held-out outcomes")
     groups = defaultdict(list)
     for entry in manifest["runs"]:
         run = json.loads(Path(entry["run"]).read_text())
@@ -127,16 +144,27 @@ def summarize(manifest_path, outcomes_path):
     rows = []
     for (method, length), runs in sorted(groups.items()):
         valid = []
+        goal = runs[0]['config'].get('goal', 'min-latency')
         for run in runs:
             outcome = outcomes.get(run["run_id"], {})
             if (outcome.get("status") == "pass" and run["selected"]
                     and outcome.get("selected_hash") == run["selected"]["candidate_hash"]
-                    and run["selected"]["resources"] <= run["resource_cap"]):
+                    and candidate_feasible(run['selected'], run['resource_cap'],
+                        target_area=run['config'].get('target_area'),
+                        target_latency=run['config'].get('target_latency'), goal=goal)):
                 valid.append(run)
         def stats(values):
             return {"median": statistics.median(values), "min": min(values), "max": max(values)} if values else None
-        rows.append({"method": method, "length": length, "scheduled": len(runs),
+        def objective(result):
+            if goal == 'balanced':
+                return result['resources'] * result['latency']
+            return result.get({'min-area': 'resources', 'min-delay': 'effective_delay'}.get(goal, 'latency'))
+        improvements = [100*(objective(r['baseline'])-objective(r['selected']))/objective(r['baseline'])
+                        for r in valid if objective(r['baseline']) is not None and objective(r['baseline']) > 0]
+        rows.append({"method": method, "length": length, "goal": goal, "scheduled": len(runs),
                      "heldout_valid": len(valid), "run_statuses": dict(Counter(r["status"] for r in runs)),
+                     "objective": stats([objective(r['selected']) for r in valid]),
+                     "objective_improvement_percent": stats(improvements),
                      "latency": stats([r["selected"]["latency"] for r in valid]),
                      "transaction_interval": stats([r["selected"]["interval"] for r in valid]),
                      "resources": stats([r["selected"]["resources"] for r in valid]),

@@ -24,7 +24,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 from accelerator_design.core.records import CandidateStore, write_json
-from accelerator_design.core.sessions import load_previous
+from accelerator_design.core.sessions import load_previous, revised_limits, continuation_attempt_limit, continuation_budget_issue
 from accelerator_design.core.controller import RunConfig
 
 ACTIVE_LOCK = threading.Lock()
@@ -74,6 +74,7 @@ def find_runs(build_dir: Path) -> list[dict]:
 
             runs.append({
                 "run_id": data.get("run_id", run_file.parent.name),
+                "record_id": run_file.parent.relative_to(build_dir).as_posix(),
                 "path": str(run_file),
                 "mtime": mtime,
                 "team": config.get("team", run_file.parent.parent.name),
@@ -97,6 +98,12 @@ def find_runs(build_dir: Path) -> list[dict]:
 
     runs.sort(key=lambda r: r["mtime"], reverse=True)
     return runs
+
+
+def matching_runs(runs, identity):
+    """Prefer a path-scoped identity; old unambiguous run IDs remain supported."""
+    exact = [r for r in runs if r.get('record_id') == identity]
+    return exact or [r for r in runs if r['run_id'] == identity]
 
 
 def get_run_details(run_path: Path) -> dict | None:
@@ -124,7 +131,6 @@ def create_handler(build_dir: Path):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.end_headers()
             self.wfile.write(payload)
@@ -159,16 +165,23 @@ def create_handler(build_dir: Path):
                         return self.send_json({"error": "A session is already running"}, 409)
                     run_id = "run-" + uuid.uuid4().hex[:12]
                     if path == "/api/continue":
-                        matches = [r for r in find_runs(build_dir) if r["run_id"] == req.get("run_id")]
+                        matches = matching_runs(find_runs(build_dir), req.get('run_id'))
                         if len(matches) != 1:
                             raise ValueError("Select one saved session segment")
                         previous = load_previous(matches[0]["path"])
                         team = previous["config"]["team"]
                         additional = int(req.get("candidates", 6))
-                        if not 1 <= additional <= 1000 or len(previous["attempts"]) + additional > 1000:
-                            raise ValueError("Invalid additional attempt limit")
+                        continuation_attempt_limit(previous, additional)
+                        if previous['config']['method'] in ('four-agent', 'single-agent') and not os.getenv('OPENAI_API_KEY'):
+                            raise ValueError("OPENAI_API_KEY is not configured")
                         arguments = ["--team", team, "--resume", matches[0]["path"],
                                      "--candidates", str(additional)]
+                        if req.get("extend_budgets") is True:
+                            token_limit = int(req["tokens"])
+                            dollar_limit = float(req["dollars"])
+                            revised_limits(previous["cli_arguments"], token_limit, dollar_limit)
+                            arguments += ["--resume-token-limit", str(token_limit),
+                                          "--resume-dollar-limit", str(dollar_limit)]
                     else:
                         team = "live-run"
                         method = req.get("method", "sweep")
@@ -201,17 +214,18 @@ def create_handler(build_dir: Path):
                             rates = [float(req.get(k, 0)) for k in ("dollars", "input_rate", "output_rate")]
                             if any(not math.isfinite(x) or x <= 0 for x in rates):
                                 raise ValueError("Budget and input/output price estimates must be positive")
-                            tokens = int(req.get("tokens", 50000))
+                            tokens = int(req.get("tokens", 100000))
                             if not 1 <= tokens <= 1000000:
                                 raise ValueError("Invalid token budget")
                             arguments += ["--live", "--provider", "openai", "--model", model,
                                 "--dollars-per-run", str(rates[0]), "--input-usd-per-million", str(rates[1]),
                                 "--output-usd-per-million", str(rates[2]), "--tokens", str(tokens)]
                     run_path = build_dir / team / run_id / "run.json"
+                    record_id = run_path.parent.relative_to(build_dir).as_posix()
                     cmd = [sys.executable, "-m", "accelerator_design", "run", *arguments,
                            "--output", str(build_dir), "--run-id", run_id]
                     ACTIVE_STATUS.update(running=True, status="running", error=None, run_id=run_id,
-                                         run_path=str(run_path), pending_control=None)
+                                         record_id=record_id, run_path=str(run_path), pending_control=None)
                     def run_proc():
                         try:
                             env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "src"))
@@ -226,7 +240,7 @@ def create_handler(build_dir: Path):
                             with ACTIVE_LOCK:
                                 ACTIVE_STATUS.update(running=False, status="failed", error=str(error))
                     threading.Thread(target=run_proc, daemon=True).start()
-                return self.send_json({"status": "started", "run_id": run_id})
+                return self.send_json({"status": "started", "run_id": run_id, "record_id": record_id})
             except (ValueError, TypeError, OSError, KeyError) as error:
                 return self.send_json({"error": str(error)}, 400)
 
@@ -259,18 +273,23 @@ def create_handler(build_dir: Path):
                         return self.send_json({"error": "No runs found"}, status=404)
                     target = runs[0]
                 else:
-                    matches = [r for r in runs if r["run_id"] == run_id]
+                    matches = matching_runs(runs, run_id)
                     if not matches:
                         return self.send_json({"error": f"Run '{run_id}' not found"}, status=404)
+                    if len(matches) != 1:
+                        return self.send_json({"error": "Run ID is ambiguous; select its scoped record ID"}, status=409)
                     target = matches[0]
 
                 data = get_run_details(Path(target["path"]))
                 if data is None:
                     return self.send_json({"error": "Failed to read run data"}, status=404)
+                data['record_id'] = target.get('record_id', data.get('run_id'))
+                data['continuation_unavailable_reason'] = continuation_budget_issue(data)
                 try:
                     selected = data.get("selected") or {}
                     data["selected_rtl"] = CandidateStore(Path(target["path"]).parent / "candidates").read(selected["candidate_hash"]) if selected.get("candidate_hash") else None
-                    data["can_continue"] = (data.get("schema") == 2 and data.get("status") in ("paused", "completed")
+                    data["can_continue"] = (data.get("schema") == 2 and data.get("status") in ("paused", "completed", "budget_stopped")
+                        and not data['continuation_unavailable_reason']
                         and bool(data.get("selected")) and bool(data.get("cli_arguments"))
                         and not (Path(target["path"]).parent / "continued-to.json").exists()
                         and not (Path(target["path"]).parent.parent / "plan.json").exists())

@@ -31,6 +31,16 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def candidate_feasible(result, resource_cap, *, target_area=None, target_latency=None, goal="min-latency"):
+    """Use the same acceptance constraints for selection and experiment reports."""
+    if not result or result.get("status") != "pass" or resource_cap is None:
+        return False
+    area = min(resource_cap, target_area) if target_area is not None else resource_cap
+    return (result["resources"] <= area
+            and (target_latency is None or result["latency"] <= target_latency)
+            and (goal != "min-delay" or result.get("effective_delay") is not None))
+
+
 @dataclass(frozen=True)
 class RunConfig:
     team: str
@@ -105,9 +115,13 @@ class Controller:
 
         self.data["session_id"] = previous.get("session_id", previous["run_id"]) if previous else self.root.name
         self.data["parent_run_id"] = previous["run_id"] if previous else None
-        self.data["exploration_start"] = (previous.get("exploration_start", 0) if previous and previous["status"] == "paused"
+        self.data["exploration_start"] = (previous.get("exploration_start", 0) if previous and previous["status"] in ("paused", "budget_stopped")
+                                          and len(previous["attempts"]) < previous["config"]["candidate_limit"]
                                           else len(previous["attempts"]) if previous else 0)
         if previous:
+            self.data["budget_revisions"] = copy.deepcopy(previous.get("budget_revisions", []))
+            if previous.get("budget_revision", {}).get("explicitly_changed"):
+                self.data["budget_revisions"].append(dict(previous["budget_revision"], at=now()))
             self.best = copy.deepcopy(previous["selected"])
             self.cap = previous["resource_cap"]
             self.data["baseline"] = copy.deepcopy(previous["baseline"])
@@ -133,7 +147,9 @@ class Controller:
             if action in ("pause", "stop"):
                 raise SessionControl(action)
         if time.monotonic() >= self.deadline:
-            raise BudgetExceededError("Session wall time exhausted")
+            raise BudgetExceededError("Session wall time exhausted", code="wall_time",
+                                      details={"wall_seconds_limit": self.config.wall_seconds,
+                                               "wall_seconds_remaining": 0})
 
     def stopping_reason(self):
         all_evaluated = [a for a in self.records if a.get("result")]
@@ -143,7 +159,7 @@ class Controller:
         evaluated = [a for a in self.records[self.data["exploration_start"]:] if a.get("result")
                      and a["candidate_hash"] != digest(render(1))]
         distinct = {a["candidate_hash"] for a in evaluated}
-        if len(distinct) < min(self.config.min_candidates, self.config.candidate_limit):
+        if len(distinct) < self.minimum_distinct():
             return None
         has_target = ((self.config.goal == "min-latency" and self.config.target_latency is not None)
                       or (self.config.goal == "min-area" and self.config.target_area is not None)
@@ -161,13 +177,12 @@ class Controller:
             return "stagnation"
         return None
 
+    def minimum_distinct(self):
+        return min(self.config.min_candidates, self.config.candidate_limit - self.data['exploration_start'])
+
     def is_feasible(self, result):
-        if not result or result.get("status") != "pass":
-            return False
-        area = min(self.cap, self.config.target_area) if self.config.target_area is not None else self.cap
-        return (result["resources"] <= area and
-                (self.config.target_latency is None or result["latency"] <= self.config.target_latency) and
-                (self.config.goal != "min-delay" or result.get("effective_delay") is not None))
+        return candidate_feasible(result, self.cap, target_area=self.config.target_area,
+                                  target_latency=self.config.target_latency, goal=self.config.goal)
 
     def checkpoint(self):
         self.data["selected"] = self.best
@@ -179,9 +194,14 @@ class Controller:
         self.data["decisions"] = self.method.decisions
         self.data["agent_contexts"] = getattr(self.method, "contexts", {})
         self.data["method_index"] = getattr(self.method, "index", 0)
+        baseline_hash = digest(render(1))
+        def distinct(records):
+            return len({a['candidate_hash'] for a in records if a.get('result') and a['candidate_hash'] != baseline_hash})
+        segment_distinct = distinct(self.records[self.data['exploration_start']:])
         self.data["progress"] = {"attempts": len(self.records), "limit": self.config.candidate_limit,
-            "distinct_evaluated": len({a["candidate_hash"] for a in self.records if a.get("result")}),
-            "minimum": min(self.config.min_candidates, self.config.candidate_limit),
+            "distinct_evaluated": distinct(self.records),
+            "segment_distinct_evaluated": segment_distinct,
+            "minimum": self.minimum_distinct(), "minimum_met": segment_distinct >= self.minimum_distinct(),
             "patience": self.config.patience, "feasible": self.is_feasible(self.best) if self.cap else False}
         write_json(self.root / "run.json", self.data)
 
@@ -194,10 +214,14 @@ class Controller:
         self.control_boundary()
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
-            raise BudgetExceededError("Run wall time exhausted")
+            raise BudgetExceededError("Session wall time exhausted", code="wall_time",
+                                      details={"wall_seconds_limit": self.config.wall_seconds,
+                                               "wall_seconds_remaining": 0})
         if hasattr(self.method, "service"):
             if remaining < self.config.model_timeout:
-                raise BudgetExceededError("Insufficient wall time for another bounded model call")
+                raise BudgetExceededError("Insufficient wall time for another bounded model call", code="wall_time",
+                                          details={"wall_seconds_remaining": max(0, remaining),
+                                                   "next_request_timeout_seconds": self.config.model_timeout})
             self.method.service.timeout = self.config.model_timeout
         return operation(state)
 
@@ -211,7 +235,7 @@ class Controller:
                 "attempts_remaining": self.config.candidate_limit-len(self.records),
                 "remaining_tokens": self.tracker.remaining_tokens if self.tracker else None,
                 "recent_attempts": self.records[-8:],
-                "stop_policy": {"minimum_distinct": min(self.config.min_candidates, self.config.candidate_limit),
+                "stop_policy": {"minimum_distinct": self.minimum_distinct(),
                                 "patience": self.config.patience, "allowed_reason": self.stopping_reason()},
                 "tested_architectures": [a.get("proposal") for a in self.records if a.get("proposal")]}
 
@@ -322,7 +346,12 @@ class Controller:
                 self.records.append(attempt)  # Charge before proposing, including malformed replies.
                 self.checkpoint()
                 try:
-                    context = dict(state, parent_hash=parent,
+                    parent_attempt = next((a for a in reversed(self.records[:-1])
+                                           if a.get("candidate_hash") == parent), {})
+                    parent_architecture = parent_attempt.get("proposal") or {
+                        "lanes": 1, "topology": "ripple", "pipelined": False,
+                        "storage_mode": "mux", "adder_type": "behavioral"}
+                    context = dict(state, parent_hash=parent, parent_architecture=parent_architecture,
                                    parent_source=self.store.read(parent), feedback=feedback)
                     self.set_phase("designer", f"Attempt {attempt['number']}: proposing architecture")
                     proposal = self.guarded_call(self.method.proposal, context)
@@ -352,7 +381,7 @@ class Controller:
                     attempt.update(candidate_hash=candidate, proposal=proposal)
                     self.set_phase("tester", f"Attempt {attempt['number']}: generating test vectors")
                     testing = self.guarded_call(self.method.tests, dict(context, candidate_hash=candidate,
-                                                                       candidate_source=source))
+                                                                       candidate_source=source, candidate_architecture=proposal))
                     cases = validate_cases(testing.get("cases"), self.config.length, maximum=8)
                     attempt["tester"] = testing
                     self.set_phase("evaluating", f"Attempt {attempt['number']}: Icarus simulation + Yosys synthesis")
@@ -401,6 +430,15 @@ class Controller:
                     if result["status"] in terminal_statuses:
                         reason = result["status"]
                         self.data["status"] = terminal_statuses[reason]
+                        if reason in ("wall_timeout", "tool_budget"):
+                            runner = getattr(self.evaluator, 'runner', None)
+                            self.data['budget_stop'] = {
+                                'code': reason,
+                                'message': 'Session wall time exhausted during hardware evaluation' if reason == 'wall_timeout'
+                                           else 'Session hardware tool-call limit reached',
+                                'tool_calls_used': getattr(runner, 'calls', None),
+                                'tool_call_limit': getattr(runner, 'max_calls', None),
+                                'wall_seconds_limit': self.config.wall_seconds}
                         break
                     if result["status"] == "pass" and not eligible:
                         reason = "invalid_evaluation_evidence"
@@ -417,7 +455,7 @@ class Controller:
                         try:
                             diagnosis = self.guarded_call(self.method.diagnose, {
                                 "length": self.config.length, "candidate_hash": candidate,
-                                "candidate_source": source, "cases": cases, "feedback": failure})
+                                "candidate_source": source, "candidate_architecture": proposal, "cases": cases, "feedback": failure})
                             if (not isinstance(diagnosis, dict) or any(
                                     not isinstance(diagnosis.get(key), str)
                                     for key in ("diagnosis", "recommendation"))):
@@ -444,6 +482,7 @@ class Controller:
             self.data["status"] = "paused" if str(control) == "pause" else "stopped"
         except BudgetExceededError as error:
             reason = str(error)
+            self.data["budget_stop"] = {"code": error.code, "message": str(error), **error.details}
             self.data["status"] = "budget_stopped" if self.best else "setup_failed"
         except KeyboardInterrupt:
             reason = "interrupted"

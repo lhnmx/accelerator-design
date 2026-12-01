@@ -1,15 +1,22 @@
-# Accelerator simulation starter
+# Accelerator Design Lab
 
-A small signed integer dot-product accelerator, simulated locally with Icarus
-Verilog and inspected visually with [Surfer](https://app.surfer-project.org/).
-This is a class-project starter, not the four-agent system or a complete evaluation harness.
+A local hardware design demo with a recurring four-agent loop, a single-agent
+baseline, and a deterministic parameter sweep. Agents choose trusted RTL
+architectures; Icarus checks exact arithmetic and protocol behavior, and Yosys
+measures generic cells and logic depth. A dashboard shows attempts, the selected
+design, and cumulative token/cost accounting.
+
+See [implementation and experiment details](IMPLEMENTATION.md) and the
+[dashboard guide](dashboard/README.md). The original waveform demo is retained
+below. Cycle counts and logic depth are proxies, not physical timing results.
 
 ## Setup
 
 On macOS with Homebrew:
 
 ```sh
-brew install icarus-verilog
+brew install icarus-verilog yosys uv
+uv sync
 ```
 
 This project uses **uv** with Python 3.14, configured in `.python-version` and
@@ -17,6 +24,31 @@ This project uses **uv** with Python 3.14, configured in `.python-version` and
 environment automatically, so no manual activation is needed. The simulation
 script uses only the Python standard library. Icarus is a separate system tool
 installed through Homebrew, not a Python dependency.
+
+## Dashboard demo
+
+```sh
+uv run python dashboard/server.py
+```
+
+Open `http://127.0.0.1:8080`, choose **Sweep · no API cost**, then click **Run**.
+The default six-attempt search displays measured candidates and the selected
+Verilog. **Pause** stops at an operation boundary; **Continue** creates a linked
+segment with the incumbent, history and cumulative usage; **Stop** is terminal.
+
+For **4-Agent AI** or **Single Agent**, configure `OPENAI_API_KEY` in the server
+environment and enter the model, token/dollar limits and price estimates.
+Tokens and dollars are separate limits: money remaining does not guarantee the
+next request fits its token reservation. A budget-stopped run can continue with
+explicitly increased total limits using the extension checkbox. Prior spending
+stays counted, and no API key is sent to the browser.
+
+```sh
+uv run pytest tests/unit tests/offline
+node --test tests/dashboard/*.test.cjs
+uv run pytest tests/integration             # Requires Icarus and Yosys
+uv run accelerator-design run --team demo --method sweep --candidates 6
+```
 
 ## Run and view
 
@@ -110,8 +142,7 @@ accelerator-design/
 ```
 
 Icarus runs the simulation; Surfer only displays the resulting waveforms.
-No model API calls are involved. Resource counts, synthesis, protected reference
-infrastructure, and agent automation remain future work. The existing architecture
-proposal names Verilator; this starter deliberately uses Icarus for ease of setup.
-Before comparison experiments, choose and freeze one simulator configuration for
-all methods. Tested tool versions are recorded in each run's result file.
+The waveform and sweep demos make no model API calls. The proposal names
+Verilator; this implementation uses Icarus for ease of setup. Comparison runs
+freeze the tools, constraints, architecture space and inference settings across
+methods, then evaluate selected designs against held-out inputs.

@@ -83,11 +83,14 @@
       <div id="api-settings" class="hidden flex flex-wrap gap-3 items-end">
         <label>Model<input id="model-input" value="gpt-4o" class="block border rounded px-2 py-1 w-28"></label>
         <label>Session budget ($)<input id="budget-input" type="number" min="0.01" step="0.01" value="0.50" class="block border rounded px-2 py-1 w-28"></label>
-        <label>Session tokens<input id="tokens-input" type="number" min="1" value="50000" class="block border rounded px-2 py-1 w-28"></label>
+        <label>Session tokens<input id="tokens-input" type="number" min="1" value="100000" class="block border rounded px-2 py-1 w-28"></label>
         <label>Input $/M tokens<input id="input-rate" type="number" min="0.001" step="0.001" value="2.50" class="block border rounded px-2 py-1 w-28"></label>
         <label>Output $/M tokens<input id="output-rate" type="number" min="0.001" step="0.001" value="10.00" class="block border rounded px-2 py-1 w-28"></label>
-        <p class="w-full text-slate-500">Prices are editable accounting estimates, not a billing quote. Match them to your model. Continue retains the original session budget and model.</p>
+        <p class="w-full text-slate-500">Prices are editable accounting estimates, not a billing quote. Match them to your model. Continue retains the original model and prices. Check the budget-extension box to apply higher total limits.</p>
       </div>
+      <label class="flex items-center gap-2 text-slate-600"><input id="extend-budget-input" type="checkbox">
+        Apply the edited TOTAL token/dollar limits on Continue (prior spending remains counted)
+      </label>
       <div class="flex flex-wrap gap-2 items-center">
         <button id="pause-btn" disabled class="border rounded px-3 py-1 disabled:opacity-40">Pause</button>
         <button id="continue-btn" disabled class="border rounded px-3 py-1 disabled:opacity-40">Continue</button>
@@ -95,7 +98,13 @@
         <span id="session-progress" class="text-slate-600">Select a run or start a session.</span>
       </div>
       <p id="session-reason" class="text-slate-500"></p>
-      <p class="text-slate-400">Pause/Stop take effect after the current operation. Continue resumes paused limits; for completed sessions it adds the Max attempts value. Hard session budgets remain unchanged.</p>
+      <div id="budget-panel" class="hidden rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+        <p id="budget-tokens" class="font-medium text-slate-700"></p>
+        <p id="budget-dollars" class="font-medium text-slate-700"></p>
+        <p id="budget-reservations" class="text-slate-500"></p>
+        <p id="budget-reason" role="status" class="text-amber-800"></p>
+      </div>
+      <p class="text-slate-400">Pause/Stop take effect after the current operation. Continue uses remaining attempts; after completion or an exhausted attempt limit it adds the Max attempts value. Check the extension box to apply higher total token/dollar limits.</p>
     </section>
 
     <!-- 1b. Live Execution Progress Banner (hidden when idle) -->
@@ -241,6 +250,8 @@
 
   </main>
 
+  <script src="budget.js"></script>
+  <script src="run-view.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

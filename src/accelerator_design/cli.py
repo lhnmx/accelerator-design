@@ -11,9 +11,9 @@ from pathlib import Path
 
 from .agents.methods import AgentMethod, ScriptedMethod, SweepMethod
 from .core.controller import Controller, RunConfig
-from .core.llm import BudgetTracker, LLMService
+from .core.llm import BudgetExceededError, BudgetTracker, LLMService
 from .core.records import digest, write_json
-from .core.sessions import load_previous, restore_usage
+from .core.sessions import load_previous, restore_usage, revised_limits, continuation_attempt_limit
 from .experiments import freeze_manifest, heldout, summarize
 from .tools.evaluator import EvaluationConfig, Evaluator
 from .tools.process import ToolRunner
@@ -51,7 +51,9 @@ def parser():
         cmd.add_argument("--live", action="store_true", help="Explicitly authorize real model calls")
         cmd.add_argument("--provider", choices=("openai",))
         cmd.add_argument("--model")
-        cmd.add_argument("--tokens", type=int, default=50000)
+        cmd.add_argument("--response-format", choices=('auto', 'json_object', 'json_schema'), default='auto',
+                         help="Auto uses strict role schemas for supported GPT-4o/4.1 models")
+        cmd.add_argument("--tokens", type=int, default=100000)
         cmd.add_argument("--dollars-per-run", type=float)
         cmd.add_argument("--input-usd-per-million", type=float)
         cmd.add_argument("--output-usd-per-million", type=float)
@@ -65,6 +67,8 @@ def parser():
         if name == "run":
             cmd.add_argument("--run-id", help="Explicit local run identity")
             cmd.add_argument("--resume", type=Path, help="Continue a finalized non-comparison segment")
+            cmd.add_argument("--resume-token-limit", type=int, help="Explicit new TOTAL session token limit")
+            cmd.add_argument("--resume-dollar-limit", type=float, help="Explicit new TOTAL session dollar limit")
             cmd.add_argument("--method", choices=("sweep", "scripted", "single-agent", "four-agent"), default="sweep")
         else:
             cmd.add_argument("--methods", nargs="+", choices=("sweep", "single-agent", "four-agent"),
@@ -128,18 +132,21 @@ def execute_run(args, root, method, length, seed, previous=None):
         strategy = AgentMethod(service, length, single=method == "single-agent",
                                completion_tokens=args.completion_tokens,
                                prompt=prompt, goal=goal,
-                               target_latency=target_latency, target_area=target_area)
+                               target_latency=target_latency, target_area=target_area,
+                               response_format=args.response_format)
     evaluator = Evaluator(root.parent / (root.name + "-tools"), evaluation_config(args, length, seed),
                           ToolRunner(args.wall_seconds, args.tool_calls))
     controller = Controller(root, evaluator, strategy, config, tracker, previous)
     controller.data["cli_arguments"] = {k: str(v) if isinstance(v, Path) else v
-                                        for k, v in vars(args).items() if k not in ("resume", "run_id")}
+                                        for k, v in vars(args).items() if k not in ("resume", "run_id", "resume_token_limit", "resume_dollar_limit")}
     controller.data["evaluation_settings"] = asdict(evaluator.config)
     controller.data["inference_settings"] = None if tracker is None else {
         "provider": args.provider, "model": args.model, "tokens": args.tokens,
         "dollars": args.dollars_per_run, "pricing_per_million": list(tracker.pricing),
         "completion_tokens": args.completion_tokens, "temperature": 0.2,
-        "sdk_retries": 0, "model_timeout": args.model_timeout}
+        "sdk_retries": 0, "model_timeout": args.model_timeout,
+        "response_format": strategy.response_format, "context_policy": "compact-architecture-v1",
+        "token_reservation_policy": "tiktoken15pct128-schema-bytes-v2"}
     return controller.run()
 
 
@@ -151,14 +158,21 @@ def main(argv=None):
         if args.command == "run" and args.resume:
             previous = load_previous(args.resume)
             requested_limit, run_id, output = args.candidates, args.run_id, args.output
+            requested_tokens, requested_dollars = args.resume_token_limit, args.resume_dollar_limit
             saved = previous["cli_arguments"]
             for key, value in saved.items():
                 setattr(args, key, value)
             args.output, args.run_id = output, run_id
-            args.candidates = (previous["config"]["candidate_limit"] if previous["status"] == "paused"
-                               else len(previous["attempts"]) + requested_limit)
+            args.tokens, args.dollars_per_run = revised_limits(saved, requested_tokens, requested_dollars)
+            previous["budget_revision"] = {
+                "previous_token_limit": saved["tokens"], "token_limit": args.tokens,
+                "previous_dollar_limit": saved["dollars_per_run"], "dollar_limit": args.dollars_per_run,
+                "explicitly_changed": requested_tokens is not None or requested_dollars is not None}
+            args.candidates = continuation_attempt_limit(previous, requested_limit)
             if previous.get("wall_seconds", 0) >= args.wall_seconds:
                 raise ValueError("Session wall budget exhausted")
+        if args.command == "run" and not args.resume and (args.resume_token_limit is not None or args.resume_dollar_limit is not None):
+            raise ValueError("Budget extension requires --resume")
         if not args.team or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in args.team):
             raise ValueError("Invalid team name")
         if not 0 < args.wall_seconds <= 86400 or not 1 <= args.tool_calls <= 100000:
@@ -177,6 +191,7 @@ def main(argv=None):
             m != "sweep" for m in methods)
         validate_live(args, methods, count)
         if args.command == "run":
+            claim = None
             if previous:
                 RunConfig(**dict(previous["config"], candidate_limit=args.candidates))
                 if root.exists():
@@ -191,7 +206,15 @@ def main(argv=None):
                 claim = Path(previous["source_run"]).parent / "continued-to.json"
                 with claim.open("x") as stream:
                     json.dump({"run": str(root / "run.json")}, stream)
-            outcome = execute_run(args, root, args.method, args.length, args.seed, previous)
+            try:
+                outcome = execute_run(args, root, args.method, args.length, args.seed, previous)
+            except BaseException:
+                # Initialization can fail before a segment exists (for example,
+                # missing candidate files). No model calls occur before the
+                # first checkpoint. Keep claims once any run record exists.
+                if claim is not None and not (root / "run.json").exists():
+                    claim.unlink(missing_ok=True)
+                raise
             print(json.dumps({"run": str(root / "run.json"), "status": outcome["status"],
                               "reason": outcome["termination_reason"]}, indent=2))
             return 0 if outcome["status"] in ("completed", "budget_stopped", "paused", "stopped") else 1
@@ -227,7 +250,7 @@ def main(argv=None):
         write_json(root / "summary.json", report)
         print(json.dumps({"directory": str(root), "summary": report}, indent=2))
         return 0 if all(r["heldout_valid"] == r["scheduled"] for r in report["rows"]) else 1
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, BudgetExceededError) as error:
         argparser.error(str(error))
 
 

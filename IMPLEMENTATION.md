@@ -2,14 +2,15 @@
 
 This branch adds a runnable evaluation/controller pipeline and three search
 methods. Local hardware simulation, synthesis and a complete template sweep have
-been validated as recorded below. Live model experiments remain unvalidated.
+been validated as recorded below. Live gpt-4o pilot runs and paid continuation
+have also been exercised; these plumbing checks are not a claim of agent superiority.
 Offline tests and sweep results do not establish multi-agent superiority.
 
 ## Scope and decisions
 
 - **Template-based search:** agents choose 1/2/4/8/16/32/64 multiply-accumulate
-  lanes, up to the vector length. The controller generates RTL using one trusted
-  template. All methods receive exactly the same design options. Arbitrary
+  lanes, up to the vector length, plus topology, pipelining, storage mode and
+  adder type. The controller generates RTL using trusted templates. All methods receive exactly the same design options. Arbitrary
   model-generated RTL and shell execution are not enabled.
 - **Icarus retained:** simulation uses Icarus rather than the original proposal's
   Verilator. Gate counts use a fixed Yosys synthesis/ABC flow. This is an explicit
@@ -26,7 +27,7 @@ Offline tests and sweep results do not establish multi-agent superiority.
   autonomous single-agent baseline.
 - **No hidden retries:** model transport retries and tool retries are disabled.
   Malformed candidate proposals consume attempts. Invalid orchestrator actions
-  stop after three failures. Every model request receives a reservation.
+  stop after three consecutive failures. Every model request receives a reservation.
 
 These are the planned template fallback and implementation choices, not evidence
 that any real comparison has already run.
@@ -40,10 +41,12 @@ brew install icarus-verilog yosys uv
 uv sync
 ```
 
-The offline pipeline itself uses only the Python standard library and was also
-checked with Python 3.11. Live runs lazily import the existing OpenAI dependency.
-Configuration reads environment variables; .env files are no longer loaded
-implicitly. Do not commit credentials.
+The offline evaluator/controller does not need an OpenAI client. Live runs
+lazily import the OpenAI dependency; token-count tests use the locked tiktoken
+dependency. Python 3.14 is the supported project environment.
+The CLI reads environment variables. The local dashboard also reads a repository
+.env file when present, without overriding supplied environment variables. Do not
+commit credentials; the live verification session supplied its key in memory.
 
 Run from this checkout. The commands below write ignored files under
 `build/merge-minds/`. No model API calls occur in these commands:
@@ -58,15 +61,15 @@ uv run accelerator-design run --team merge-minds --method sweep --length 16 --ca
 uv run accelerator-design compare --team merge-minds --methods sweep --lengths 16 --repetitions 1 --candidates 4
 ```
 
-For hardware validation across the complete template space (18 length/lane
-combinations), run the required-hardware check above followed by:
+For a small comparison smoke test, run the required-hardware check above followed by:
 
 ```sh
 uv run accelerator-design compare --team merge-minds --methods sweep --lengths 16 32 64 --repetitions 1 --candidates 6
 ```
 
-The one-lane baseline plus the non-baseline attempts cover every legal lane
-count at each length. The summary reports the selected feasible design; each
+This six-attempt search covers only part of the expanded architecture space.
+The integration suite simulates all 195 distinct architecture/length combinations
+and synthesizes the original 18 lane/length combinations plus 16 option combinations. The summary reports the selected feasible design; each
 run's `run.json` retains individual candidate measurements, including over-cap
 designs. Hardware checks and sweeps make no model API calls. Missing tools cause
 nonzero exit codes and null performance measurements, not a successful benchmark.
@@ -151,7 +154,7 @@ feasible design is not a repair parent; exploration starts from the incumbent.
 Baseline validation is outside the candidate count, but its time and tool calls
 are included in run accounting.
 
-After a repairable evaluation, the Tester receives the candidate source,
+After a repairable evaluation, the Tester receives the candidate architecture,
 supplemental inputs, actual evaluation diagnostics and resource cap. For an
 over-cap design, feedback also records the excess cell count. Its post-evaluation
 diagnosis and repair recommendation are saved before the next Orchestrator
@@ -187,7 +190,12 @@ Confirm the provider, model, prices and per-run/total spending limits with the
 team before running live experiments. This implementation supports OpenAI chat
 completions with text messages and `max_completion_tokens`. Select a model that
 supports that interface and temperature; unsupported responses fail visibly.
-No model has been selected or tested on this branch.
+Live pilots use gpt-4o. --response-format auto selects strict role schemas for
+known GPT-4o/4.1 base models and JSON-object mode for unknown model families.
+Use --response-format json_object or json_schema to choose explicitly. The
+controller still validates every response locally. A schema rejection does not
+trigger an implicit retry or format fallback. Model availability is not inferred
+from its name.
 
 Live commands require `--live --provider openai --model MODEL`, plus:
 
@@ -200,14 +208,21 @@ The API key must be supplied through `OPENAI_API_KEY`. Do not put it in argument
 The comparison refuses to start if the sum of scheduled per-run dollar caps
 exceeds its explicit total limit.
 
-Token reservations use a conservative UTF-8 byte allowance plus message framing
-and a bounded completion allowance. They are estimates, not a provider-certified
+For supported GPT-4 text-chat models, prompt reservations use tiktoken counts
+plus message framing, 15% headroom and 128 tokens, then add the completion cap.
+Strict schemas receive an additional serialized UTF-8-byte allowance plus 256
+tokens for provider schema framing; provider usage reconciles the entire prompt.
+Unknown model families or unavailable encodings retain the UTF-8 fallback.
+The tokenizer may fetch its public encoding table on first use; this is not a
+paid model request. Architecture descriptions and compact historical context
+replace repeated RTL/tool metadata in prompts; complete evidence stays in artifacts. They are estimates, not a provider-certified
 token bound for every model. An unexpected usage overrun stops further calls but
 preserves the completed response. Missing usage and failed calls retain the full
 reservation and stop further inference. Exact budget exhaustion preserves the
 last response. Estimates do not represent provider-reported monetary charges.
 
-Each run has a fresh budget and fresh contexts. SDK retries are disabled, and all
+Each new session has a fresh budget and contexts; continuation restores
+cumulative usage and bounded role histories. SDK retries are disabled, and all
 roles charge the shared run budget. The provider request timeout is bounded by
 the run's remaining wall time. Tool processes receive a restricted environment
 without API keys. This is not an OS network sandbox; agents have no tools capable
@@ -231,8 +246,11 @@ Incomplete held-out execution blocks automatic reruns.
 The summary reports all scheduled runs, held-out validity counts, termination
 statuses, medians/min/max of valid latency/resources/improvement, and usage/cost/
 runtime over all runs. Inspect the per-attempt records for failures and progress.
-Tool/baseline/cap drift or mismatched agent inference settings invalidates the
-comparison. A held-out tool-version change also invalidates that result.
+Tool/baseline/cap drift, mismatched goals/constraints/exploration policy or
+architecture spaces, and mismatched agent inference settings invalidate the
+comparison. Held-out validity applies the same numeric constraints as selection.
+The objective and objective_improvement_percent fields follow the chosen goal;
+the older improvement_percent field remains cycle reduction only. A held-out tool-version change also invalidates that result.
 
 Cycles and generic gate counts do not establish clock frequency, physical area,
 energy or elapsed hardware speed. Template search is deliberately small; an
@@ -283,16 +301,16 @@ within the finite template space, not physical timing/area or an agent compariso
 
 ## Remaining validation and delivery
 
-1. Confirm model/provider/prices/spending and run a small live pilot.
+1. Live pilots and paid continuation are exercised. Choose the final experiment
+   configuration and verify provider prices before collecting report evidence.
 2. Freeze the synthesis flow, alpha, budgets and experiment matrix; run the
    matched sweep/single-agent/four-agent comparison.
 3. Create final figures/demo material from measured results and record human
    contributions. Neither a benchmark report nor final presentation is fabricated
    from the offline test doubles.
 
-The original README's starter description and AGENTS.md's proposal-stage notes
-are historical; this file describes the added implementation without rewriting
-those existing documents.
+The dated validation sections describe the code and search space at that time.
+Use the current commands and the latest validation section for the expanded system.
 
 ## Persistent optimization sessions (2026-11-30)
 
@@ -312,26 +330,31 @@ estimates; changing the model does not automatically verify or update its prices
 
 Pause and Stop request a safe boundary after the current role call or hardware
 evaluation. Pause can be continued. Stop is terminal. Continue on a completed
-session adds the chosen number of attempts; Continue on a paused session keeps
-its original attempt limit. Agent histories are bounded and checkpointed, and
+session adds the chosen number of attempts; paused/budget-stopped sessions use
+remaining attempts, or add attempts if their previous allowance is exhausted. Agent histories are bounded and checkpointed, and
 candidate history, incumbent, cumulative token records, active wall time and tool
-calls carry forward. New segments revalidate both the baseline and incumbent;
+calls carry forward. Partially finished attempts remain counted; continuation
+starts the next attempt. New segments revalidate both the baseline and incumbent;
 evaluator/tool/template drift prevents continuation. Evaluation caches are not
 imported across segments. The parent record remains unchanged and an exclusive
 continuation claim prevents spending the same saved budget through two branches.
-Continue never replenishes a token/dollar/time budget. Exhausted or failed
-sessions need a new explicitly configured session.
+Continue never resets prior spending. Token/dollar total limits may be explicitly
+increased with --resume-token-limit and --resume-dollar-limit (or the dashboard
+checkbox); omitted limits stay unchanged. Wall/tool limits remain cumulative.
+Uncertain/overrun accounting and failed sessions cannot be continued.
 
 ```sh
 uv run accelerator-design run --team demo --method sweep --candidates 6
 # Use the printed run.json path (only new schema-2 standalone runs support resume):
 uv run accelerator-design run --team demo --resume build/demo/run-ID/run.json --candidates 6
+# For a paid session stopped by its token limit, explicitly raise the TOTAL cap:
+uv run accelerator-design run --team demo --resume build/demo/run-ID/run.json --resume-token-limit 150000
 ```
 
 For CLI pause/stop, atomically write `{"action":"pause"}` or `{"action":"stop"}`
 to that active segment's `control.json`; the dashboard does this for you. A
 process crash is not automatically resumed: only intact finalized paused or
-completed segments can continue. Comparison runs and records associated with
+completed or budget-stopped segments can continue. Comparison runs and records associated with
 held-out evaluation cannot be continued adaptively. Do not restart the dashboard
 while a session is active; pause first.
 
@@ -361,5 +384,85 @@ A local GUI/API smoke test completed six Sweep attempts, continued to a linked
 segment, paused, continued again, and stopped after the seventh cumulative
 attempt. The session retained the incumbent, candidate history, cumulative tool
 calls and active elapsed time, and exposed the selected Verilog snapshot. These
-checks made no model requests. Live-model behavior with the new policy still
-needs a paid pilot; mocked transport tests verify the controller's enforcement.
+checks made no model requests. Later live-model pilots and budget continuation checks are recorded below.
+
+## Budget reliability and live validation (2026-11-30 local)
+
+Token and dollar limits are independent. The previous $10 session stopped with
+19,810 of 50,000 tokens accounted because its next byte-based reservation needed
+34,103 tokens. Its dollar balance was not exhausted. Supported-model token
+counting, compact architecture context, and explicit stop details now make this
+visible. New CLI/dashboard sessions default to 100,000 tokens; existing sessions
+keep their saved limits unless an increase is explicitly requested.
+
+The original session was continued with a 150,000-token total limit and its
+original $10 ceiling. It completed six cumulative attempts, selected a two-cycle
+N=16 design (6,334 generic cells), and retained all five prior request records.
+Its cumulative estimate was $0.1745525, including the original $0.057715. A
+separate GUI continuation completed eight cumulative attempts while preserving
+all 24 prior request records and the original parent digest.
+
+Validation used Python 3.14.10, OpenAI SDK 3.50.0 and tiktoken 0.14.0. The software
+suite passed 122 test methods plus 43 subtests, and the dashboard logic passed
+10 Node tests. Seven hardware integration methods passed, including 232
+subtests. The exhaustive sweep separately simulated and synthesized every one
+of the 195 distinct architecture/length pairs, with passing measured results.
+All three exhaustive selections passed held-out evaluation.
+
+| Length | Distinct designs | Selected cycles | Selected generic cells |
+| --- | ---: | ---: | ---: |
+| 16 | 53 | 2 | 5,710 |
+| 32 | 65 | 2 | 10,733 |
+| 64 | 77 | 4 | 11,757 |
+
+Two separate live comparison pilots each covered three methods, three lengths,
+and two repetitions, with six allowed attempts per run, 150,000 tokens and a
+$0.50 per-agent-run ceiling. The configured rates were $2.50/M input tokens and
+$10/M output tokens; costs below are accounting estimates, not invoice totals.
+The strict-schema requests reported model `gpt-4o-2024-08-06`.
+
+| Output policy | Held-out valid selections | Invalid role outputs | Invalid orchestrator actions | Estimated API cost |
+| --- | ---: | ---: | ---: | ---: |
+| JSON object | 18/18 | 12 | 1 | $1.9607 |
+| Strict role schemas | 18/18 | 0 | 0 | $2.0893 |
+
+The JSON-object pilot exposed illegal lane choices and wrong vector lengths.
+Strict schemas constrain those choices before local validation and hardware
+evaluation. These small stochastic pilots demonstrate plumbing and reliability;
+they do not establish that four agents outperform the single-agent or sweep
+methods. Duplicate proposals still consume attempts, and a six-attempt search
+is not exhaustive. The exhaustive table is limited to this trusted template
+space and generic synthesis flow.
+
+Local evidence (generated files remain ignored by Git):
+
+- `build/hour-test/software-tests.xml` and `dashboard-tests.tap`
+- `build/hour-comparison/compare-da3f46e1782b/summary.json`
+- `build/strict-comparison/compare-e0cd7acdaa7c/summary.json`
+- `build/exhaustive-validation/compare-d3a3d4705d8a/summary.json`
+- `build/live-run/budget-fix-continued/run.json`
+
+To reproduce the exhaustive hardware check without paid model calls:
+
+```sh
+uv run accelerator-design compare --team exhaustive-check --methods sweep \
+  --lengths 16 32 64 --repetitions 1 --candidates 1000 \
+  --tool-calls 2000 --wall-seconds 1800
+```
+
+For live comparisons, explicitly select `--live --provider openai --model gpt-4o
+--response-format json_schema`, the desired matrix, and the required token,
+per-run dollar, total-dollar and input/output rate flags. A new comparison
+creates new frozen records; do not reuse held-out outcomes adaptively.
+
+Additional strict-schema pilots completed the Min Area (with a four-cycle
+ceiling), Min Delay and Balanced goals with feasible selections. A live GUI
+Pause/Continue/Stop check retained the parent usage records and a verified
+incumbent. Scoped history selection opened two otherwise identically named
+comparison runs correctly, and the browser reported no console errors.
+
+The verification session accounted for 807 unique paid request records and
+1,791,495 provider-reported tokens, with no retained unknown-usage reservations.
+Its estimated incremental API cost was $5.5925025 at the configured rates.
+`build/hour-test/verification-summary.json` deduplicates cumulative continuation
+records and excludes spending before the verification session began.

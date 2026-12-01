@@ -3,6 +3,7 @@ import copy
 import io
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -10,13 +11,114 @@ from unittest.mock import patch
 from test_pipeline import FakeEvaluator, SequenceMethod
 from accelerator_design.cli import main
 from accelerator_design.core.controller import Controller, RunConfig
-from accelerator_design.core.llm import BudgetTracker
+from accelerator_design.core.llm import BudgetTracker, BudgetExceededError
 from accelerator_design.core.records import digest, write_json
-from accelerator_design.core.sessions import load_previous, restore_usage
+from accelerator_design.core.sessions import load_previous, restore_usage, revised_limits, continuation_attempt_limit, continuation_budget_issue
 from accelerator_design.agents.methods import SweepMethod
 
 
 class SessionTests(unittest.TestCase):
+    def test_continuation_requires_remaining_process_budgets(self):
+        data = {'config': {'method': 'four-agent'}, 'cli_arguments': {'wall_seconds': 100, 'model_timeout': 30, 'tool_calls': 20},
+                'wall_seconds': 80, 'tool_calls': 10}
+        self.assertIn('wall time', continuation_budget_issue(data))
+        data['wall_seconds'] = 10
+        data['tool_calls'] = 20
+        self.assertIn('tool-call', continuation_budget_issue(data))
+        data['tool_calls'] = 10
+        self.assertIsNone(continuation_budget_issue(data))
+
+    def test_wall_limit_has_its_own_stop_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            controller = Controller(Path(temp)/'run', FakeEvaluator(), SequenceMethod([2]), RunConfig('test'))
+            controller.deadline = time.monotonic()-1
+            result = controller.run()
+            self.assertEqual(result['status'], 'setup_failed')
+            self.assertEqual(result['budget_stop']['code'], 'wall_time')
+            self.assertEqual(result['budget_stop']['wall_seconds_remaining'], 0)
+
+    def test_tool_limit_is_not_presented_as_model_spending(self):
+        with tempfile.TemporaryDirectory() as temp:
+            evaluator = FakeEvaluator()
+            evaluator.behavior[2] = {'status': 'tool_budget', 'resources': None}
+            result = Controller(Path(temp)/'run', evaluator, SequenceMethod([2]), RunConfig('test')).run()
+            self.assertEqual(result['status'], 'budget_stopped')
+            self.assertEqual(result['budget_stop']['code'], 'tool_budget')
+            self.assertIn('tool-call', result['budget_stop']['message'])
+
+    def test_revised_limits_require_explicit_increases(self):
+        saved = {'tokens': 50000, 'dollars_per_run': 10}
+        self.assertEqual(revised_limits(saved), (50000, 10))
+        self.assertEqual(revised_limits(saved, 100000), (100000, 10))
+        self.assertEqual(revised_limits(saved, dollar_limit=20), (50000, 20))
+        for tokens, dollars in [(49999, None), (True, None), (None, 9), (None, float('inf'))]:
+            with self.subTest(tokens=tokens, dollars=dollars), self.assertRaises(ValueError):
+                revised_limits(saved, tokens, dollars)
+
+    def test_continue_uses_remaining_attempts_or_adds_when_exhausted(self):
+        previous = {'status': 'budget_stopped', 'attempts': [{}], 'config': {'candidate_limit': 3}}
+        self.assertEqual(continuation_attempt_limit(previous, 6), 3)
+        previous['attempts'] = [{}]*3
+        self.assertEqual(continuation_attempt_limit(previous, 6), 9)
+        previous['status'] = 'completed'
+        previous['attempts'] = [{}]
+        self.assertEqual(continuation_attempt_limit(previous, 6), 7)
+        previous['attempts'] = [{}]*999
+        with self.assertRaises(ValueError):
+            continuation_attempt_limit(previous, 2)
+
+    def test_cli_budget_extension_preserves_charges_and_parent(self):
+        with tempfile.TemporaryDirectory() as temp, patch('accelerator_design.cli.Evaluator', FakeEvaluator):
+            tracker = BudgetTracker(1000, 1, (1, 1))
+            tracker.record('designer', 'test', 400, 200)
+            method = SequenceMethod([2])
+            def stop_after_evaluation(state):
+                raise BudgetExceededError('Token reservation requires 500; 400 remain', code='request_reservation')
+            method.interpret = stop_after_evaluation
+            root = Path(temp)/'test/one'
+            controller = Controller(root, FakeEvaluator(), method,
+                RunConfig('test', method='four-agent', candidate_limit=3), tracker)
+            from accelerator_design.cli import parser
+            saved = vars(parser().parse_args(['run', '--team', 'test', '--method', 'four-agent',
+                '--live', '--provider', 'openai', '--model', 'test', '--tokens', '1000',
+                '--dollars-per-run', '1', '--input-usd-per-million', '1', '--output-usd-per-million', '1',
+                '--candidates', '3']))
+            controller.data['cli_arguments'] = {k: str(v) if isinstance(v, Path) else v for k, v in saved.items()
+                if k not in ('resume', 'run_id', 'resume_token_limit', 'resume_dollar_limit')}
+            controller.run()
+            parent = root/'run.json'
+            before = parent.read_bytes()
+            resumed_method = SequenceMethod([4, 8])
+            resumed_method.response_format = 'json_object'
+            with patch('accelerator_design.cli.AgentMethod', return_value=resumed_method), patch('sys.stdout', new=io.StringIO()):
+                self.assertEqual(main(['run', '--team', 'test', '--output', temp, '--resume', str(parent),
+                    '--run-id', 'two', '--resume-token-limit', '2000']), 0)
+            second = json.loads((Path(temp)/'test/two/run.json').read_text())
+            self.assertEqual(second['status'], 'completed')
+            self.assertEqual(second['usage']['accounted_tokens'], 600)
+            self.assertAlmostEqual(second['usage']['estimated_cost_usd'], .0006)
+            self.assertEqual(second['usage']['token_limit'], 2000)
+            self.assertEqual(second['usage']['dollar_limit'], 1)
+            self.assertEqual(len(second['attempts']), 3)
+            self.assertEqual(second['exploration_start'], 0)
+            self.assertEqual(second['budget_revisions'][0]['previous_token_limit'], 1000)
+            self.assertEqual(parent.read_bytes(), before)
+
+    def test_extension_without_resume_is_rejected(self):
+        with patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit):
+            main(['run', '--team', 'test', '--resume-token-limit', '100000'])
+
+    def test_failed_initialization_releases_continuation_claim(self):
+        with tempfile.TemporaryDirectory() as temp, patch('accelerator_design.cli.Evaluator', FakeEvaluator):
+            with patch('sys.stdout', new=io.StringIO()):
+                main(['run', '--team', 'test', '--output', temp, '--candidates', '1', '--run-id', 'one'])
+            parent = Path(temp)/'test/one/run.json'
+            with patch('accelerator_design.cli.execute_run', side_effect=ValueError('Missing source')):
+                with patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit):
+                    main(['run', '--team', 'test', '--output', temp, '--resume', str(parent), '--run-id', 'two'])
+            self.assertFalse((parent.parent/'continued-to.json').exists())
+            self.assertEqual(load_previous(parent)['run_id'], 'one')
+
     def test_agent_cannot_quit_after_first_candidate(self):
         with tempfile.TemporaryDirectory() as temp:
             method = SequenceMethod([2, 4, 8], ['explore', 'stop', 'stop'])
@@ -39,6 +141,14 @@ class SessionTests(unittest.TestCase):
                 RunConfig('test', method='four-agent', candidate_limit=3, patience=1)).run()
             self.assertEqual(len(result['attempts']), 3)
             self.assertEqual(result['progress']['distinct_evaluated'], 1)
+
+    def test_progress_excludes_retested_baseline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = Controller(Path(temp)/'run', FakeEvaluator(), SequenceMethod([1, 2]),
+                RunConfig('test', candidate_limit=2)).run()
+            self.assertEqual(result['progress']['distinct_evaluated'], 1)
+            self.assertEqual(result['progress']['segment_distinct_evaluated'], 1)
+            self.assertFalse(result['progress']['minimum_met'])
 
     def test_pause_then_linked_continue_revalidates_and_preserves_parent(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -126,6 +236,8 @@ class SessionTests(unittest.TestCase):
             second = json.loads((Path(temp)/'test/two/run.json').read_text())
             self.assertEqual(len(second['attempts']), 4)
             self.assertEqual(second['parent_run_id'], 'one')
+            self.assertEqual(second['progress']['minimum'], 2)
+            self.assertEqual(second['exploration_start'], 2)
             with self.assertRaisesRegex(ValueError, 'already has a continuation'):
                 load_previous(parent)
 

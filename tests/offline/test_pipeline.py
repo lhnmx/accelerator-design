@@ -382,6 +382,47 @@ class ExperimentTests(unittest.TestCase):
         controller.run()
         return root/name/"run.json"
 
+    def test_report_enforces_explicit_constraints_and_delay_evidence(self):
+        for constraint in ({'target_area': 50}, {'target_latency': 1}, {'goal': 'min-delay'}):
+            with self.subTest(constraint=constraint), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                controller = Controller(root/'run', FakeEvaluator(), SequenceMethod([2]),
+                    RunConfig('test', candidate_limit=1, **constraint))
+                controller.run()
+                manifest = freeze_manifest(root, [root/'run/run.json'], [{'method': 'sweep', 'length': 16}])
+                outcomes = heldout(manifest, EvaluationConfig(), 9, FakeEvaluator)
+                row = summarize(manifest, outcomes)['rows'][0]
+                self.assertEqual(row['scheduled'], 1)
+                self.assertEqual(row['heldout_valid'], 0)
+                self.assertIsNone(row['objective'])
+
+    def test_report_objective_matches_area_goal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            controller = Controller(root/'run', FakeEvaluator(), SequenceMethod([2]),
+                RunConfig('test', candidate_limit=1, goal='min-area'))
+            controller.run()
+            manifest = freeze_manifest(root, [root/'run/run.json'], [{'method': 'sweep', 'length': 16}])
+            outcomes = heldout(manifest, EvaluationConfig(), 9, FakeEvaluator)
+            row = summarize(manifest, outcomes)['rows'][0]
+            self.assertEqual(row['goal'], 'min-area')
+            self.assertEqual(row['objective']['median'], 100)
+            self.assertEqual(row['objective_improvement_percent']['median'], 0)
+
+    def test_mismatched_search_contract_cannot_freeze(self):
+        for field, value in [('goal', 'min-area'), ('target_latency', 4), ('candidate_limit', 2),
+                             ('min_candidates', 2), ('space_hash', 'different')]:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                paths = [self.create_run(root, 'one'), self.create_run(root, 'two')]
+                run = json.loads(paths[1].read_text())
+                run['search_space' if field == 'space_hash' else 'config'][field] = value
+                run.pop('selection_digest')
+                run['selection_digest'] = digest(run)
+                write_json(paths[1], run)
+                with self.assertRaisesRegex(ValueError, 'must match'):
+                    freeze_manifest(root, paths, [{'method': 'sweep', 'length': 16}]*2)
+
     def test_freeze_before_holdout_and_full_denominator(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

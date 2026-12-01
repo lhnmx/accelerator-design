@@ -208,7 +208,8 @@ class AgentFeedbackTests(unittest.TestCase):
                     self.assertEqual(payload(next_action)["recent_attempts"][0]["feedback"], feedback)
                     self.assertEqual(payload(next_action+1)["feedback"]["tester_diagnosis"]["recommendation"],
                                      "use two lanes")
-                    self.assertEqual(payload(next_action+1)["parent_source"], render(8))
+                    self.assertEqual(payload(next_action+1)["parent_architecture"]["lanes"], 8)
+                    self.assertNotIn("parent_source", payload(next_action+1))
                     verify_run(run)
 
     def test_agent_rejects_nontext_diagnosis(self):
