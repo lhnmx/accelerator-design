@@ -273,7 +273,7 @@ class LLMService:
             if self._client is None:
                 self._client = self.client_factory() if self.client_factory else get_openai_client(self.timeout)
             client = self._client
-        except Exception:
+        except BaseException:
             self.tracker.release_unsent(reservation)  # No transport was attempted.
             raise
         try:
@@ -282,7 +282,9 @@ class LLMService:
             response = client.chat.completions.create(
                 model=self.model, messages=messages, temperature=temperature,
                 max_completion_tokens=max_completion_tokens, timeout=self.timeout, **options)
-        except Exception:
+        except BaseException:
+            # Ctrl+C can interrupt a request after it reaches the provider.
+            # Preserve its reservation and disallow another request on reuse.
             self.tracker.reconcile(reservation)
             raise
         reported = getattr(response, "usage", None)

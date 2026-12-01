@@ -862,3 +862,17 @@ passed. Browser verification confirmed the workload selector and observed a real
 external N=64 run advance from attempt four to five without enabling Pause/Stop.
 The cache fix eliminated a reproduced stale-helper runtime error on reload.
 Evidence: `build/continued-validation/dashboard-observer-tests.xml`.
+
+## Interrupt-safe request accounting (2026-12-01)
+
+Ctrl+C before client construction completes now releases the unsent reservation.
+An interrupt during transport retains the uncertain reservation, persists the
+accounting block and prevents another request if a caller catches the interrupt
+and reuses the service. The controller still propagates Ctrl+C after publishing
+an intact interrupted record with the same usage as the journal.
+
+Validation: regressions reproduced both interrupt gaps before the fix. All 202
+software methods with 118 subtests pass, including controller finalization and
+verification that no second transport starts. These tests use injected local
+interrupts and make no provider calls. Evidence:
+`build/continued-validation/interrupt-accounting-tests.xml`.

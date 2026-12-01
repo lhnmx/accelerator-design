@@ -8,12 +8,65 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from accelerator_design.core.llm import BudgetTracker, LLMService, read_usage_journal
+from accelerator_design.core.llm import BudgetExceededError, BudgetTracker, LLMService, read_usage_journal
 from accelerator_design.core.records import write_json
 from test_dashboard import server
 
 
 class UsageJournalTests(unittest.TestCase):
+    def test_keyboard_interrupt_before_transport_releases_unsent_reservation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'usage.json'
+            tracker = BudgetTracker(10000, 1, (1, 1))
+            tracker.bind_journal(path)
+            service = LLMService(tracker, 'test', client_factory=MagicMock(side_effect=KeyboardInterrupt))
+            with self.assertRaises(KeyboardInterrupt):
+                service.complete('tester', [{'role':'user', 'content':'x'}])
+            usage = read_usage_journal(path, path.parent.name)
+            self.assertEqual(usage['records'], [])
+            self.assertEqual(usage['accounted_tokens'], 0)
+            self.assertFalse(usage['blocked'])
+
+    def test_keyboard_interrupt_during_transport_blocks_service_reuse(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'usage.json'
+            tracker = BudgetTracker(10000, 1, (1, 1))
+            tracker.bind_journal(path)
+            client = MagicMock()
+            client.chat.completions.create.side_effect = KeyboardInterrupt
+            service = LLMService(tracker, 'test', client_factory=lambda: client)
+            with self.assertRaises(KeyboardInterrupt):
+                service.complete('tester', [{'role':'user', 'content':'x'}])
+            usage = read_usage_journal(path, path.parent.name)
+            self.assertTrue(usage['blocked'])
+            self.assertGreater(usage['retained_reservation_tokens'], 0)
+            self.assertEqual(usage['records'][0]['state'], 'unknown_usage_reservation_retained')
+            with self.assertRaises(BudgetExceededError):
+                service.complete('tester', [{'role':'user', 'content':'x'}])
+            self.assertEqual(client.chat.completions.create.call_count, 1)
+
+    def test_interrupted_controller_freezes_the_uncertain_usage(self):
+        from accelerator_design.agents.methods import AgentMethod
+        from accelerator_design.core.controller import Controller, RunConfig
+        from accelerator_design.experiments import verify_run
+        from test_pipeline import FakeEvaluator
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)/'run'
+            client = MagicMock()
+            client.chat.completions.create.side_effect = KeyboardInterrupt
+            tracker = BudgetTracker(200000, 1, (1, 1))
+            service = LLMService(tracker, 'test', client_factory=lambda: client)
+            controller = Controller(root, FakeEvaluator(), AgentMethod(service, 16),
+                                    RunConfig('test', method='four-agent'), tracker)
+            with self.assertRaises(KeyboardInterrupt):
+                controller.run()
+            run = json.loads((root/'run.json').read_text())
+            verify_run(run)
+            self.assertEqual(run['status'], 'interrupted')
+            self.assertTrue(run['usage']['blocked'])
+            self.assertEqual(run['usage'], read_usage_journal(root/'usage.json', 'run'))
+            self.assertEqual(client.chat.completions.create.call_count, 1)
+
     def test_failed_journal_write_prevents_client_setup_and_transport(self):
         with tempfile.TemporaryDirectory() as temp:
             tracker = BudgetTracker(10000, 1, (1, 1))
