@@ -149,7 +149,9 @@ def published_summary(path):
             statuses[status] = statuses.get(status, 0) + count
     identities = [group['reported_model_identity'] for group in groups]
     ids = sorted({name for identity in identities for name in identity['reported_model_ids']})
-    identity_status = ('verified' if len(ids) == 1 and all(i['status'] == 'verified' for i in identities)
+    active_identities = [i for i in identities if i['status'] != 'not_applicable']
+    identity_status = ('not_applicable' if not active_identities else
+                       'verified' if len(ids) == 1 and all(i['status'] == 'verified' for i in active_identities)
                        else 'mixed' if len(ids) > 1 else 'unavailable')
     return {'evidence_source': 'published_summary', 'source_commit': data['source_commit'],
             'rows': rows, 'complete_heldout': None,

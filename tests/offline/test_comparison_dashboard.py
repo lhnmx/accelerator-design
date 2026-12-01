@@ -158,3 +158,19 @@ class ComparisonDashboardTests(unittest.TestCase):
         self.assertEqual(len(report['rows']), 2)
         self.assertEqual(report['rows'][0]['constraints'], {
             'alpha':4,'target_latency':4,'target_area':800})
+
+    def test_published_model_identity_distinguishes_no_requests_from_missing_evidence(self):
+        no_model = {'status':'not_applicable', 'reported_model_ids':[]}
+        verified = {'status':'verified', 'reported_model_ids':['snapshot']}
+        missing = {'status':'unavailable', 'reported_model_ids':[]}
+        other = {'status':'verified', 'reported_model_ids':['other-snapshot']}
+        cases = [([no_model], 'not_applicable'), ([no_model, verified], 'verified'),
+                 ([verified, missing], 'unavailable'), ([verified, other], 'mixed')]
+        for identities, expected in cases:
+            with self.subTest(expected=expected):
+                path = self.root/'report.json'
+                write_json(path, {'schema':1, 'source_commit':'fixture',
+                    'goals':[{'rows':[], 'reported_model_identity':i} for i in identities],
+                    'totals':{'tokens':0, 'estimated_cost_usd':0, 'requests':0}})
+                report = server.published_summary(path)
+                self.assertEqual(report['reported_model_identity']['status'], expected)
