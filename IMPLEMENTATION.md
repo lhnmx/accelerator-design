@@ -766,3 +766,20 @@ exactly one transport attempt; unknown usage remained reserved and blocked furth
 calls, while malformed paid-response simulations retained reported usage.
 All 182 software methods with 104 subtests and 13 dashboard tests passed.
 Evidence: `build/continued-validation/sdk-transport-tests.xml`.
+
+## Recurring SDK and hardware integration (2026-12-01)
+
+A focused integration test now exercises both agent methods through the real SDK,
+controller, Icarus and Yosys. Provider responses are fixed in-memory fixtures;
+there are no network calls, API charges or model-quality claims. Scripted lane
+proposals pass exact signed arithmetic and protocol evaluation. A final-role
+Pause preserves the first segment, Continue revalidates the incumbent and carries
+history/accounting forward, and a final-role Stop terminates the child segment.
+
+Both methods passed. Each case checks 12 simulated requests across two segments,
+unchanged parent bytes, distinct four-role versus single-role accounting, bounded
+context history, two closed SDK clients, complete reported usage with no unknown
+reservations, and journal equality with the final record. The hardware selections
+progressed from four to two cycles across continuation. Evidence:
+`build/continued-validation/agent-session-integration.xml` (12 test methods,
+including the focused integration method with two successful subtests).
