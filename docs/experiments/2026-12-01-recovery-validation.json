@@ -1,0 +1,407 @@
+{
+  "date": "2026-12-01",
+  "heldout_seed": 7215061578447296302,
+  "limitations": [
+    "Three repetitions per agent mode on N=16; no matched old-version control or claim of improved success rate.",
+    "API prices are configured estimates rather than invoice data. Codex allowance is separate.",
+    "Trusted templates, cycle counts, generic cells and logic-depth proxies; no physical timing or chip-area measurement.",
+    "Source-hash deduplication does not prove distinct hardware behavior or distinct synthesized netlists."
+  ],
+  "purpose": "Separate live compatibility validation of explicit action choices and rejected-action feedback",
+  "reported_model_identity": {
+    "reported_model_ids": [
+      "gpt-4o-2024-08-06"
+    ],
+    "requests": 199,
+    "returned_responses": 199,
+    "status": "verified",
+    "unidentified_responses": 0
+  },
+  "rows": [
+    {
+      "estimated_cost_usd": {
+        "max": 0.3520225,
+        "median": 0.3068,
+        "min": 0.302485
+      },
+      "failed_attempts": 14,
+      "goal": "min-area",
+      "heldout_valid": 3,
+      "improvement_percent": {
+        "max": 75.0,
+        "median": 75.0,
+        "min": 75.0
+      },
+      "latency": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "length": 16,
+      "method": "four-agent",
+      "objective": {
+        "max": 3812,
+        "median": 3812,
+        "min": 3812
+      },
+      "objective_improvement_percent": {
+        "max": -71.71171171171171,
+        "median": -71.71171171171171,
+        "min": -71.71171171171171
+      },
+      "resources": {
+        "max": 3812,
+        "median": 3812,
+        "min": 3812
+      },
+      "run_statuses": {
+        "completed": 3
+      },
+      "scheduled": 3,
+      "tokens": {
+        "max": 125239,
+        "median": 108101,
+        "min": 107167
+      },
+      "tool_calls": {
+        "max": 30,
+        "median": 30,
+        "min": 27
+      },
+      "transaction_interval": {
+        "max": 5,
+        "median": 5,
+        "min": 5
+      },
+      "wall_seconds": {
+        "max": 64.49702562496532,
+        "median": 58.33229804196162,
+        "min": 56.226252583030146
+      }
+    },
+    {
+      "estimated_cost_usd": {
+        "max": 0.3111,
+        "median": 0.27255,
+        "min": 0.25722
+      },
+      "failed_attempts": 9,
+      "goal": "min-area",
+      "heldout_valid": 3,
+      "improvement_percent": {
+        "max": 75.0,
+        "median": 75.0,
+        "min": 75.0
+      },
+      "latency": {
+        "max": 4,
+        "median": 4,
+        "min": 4
+      },
+      "length": 16,
+      "method": "single-agent",
+      "objective": {
+        "max": 3847,
+        "median": 3847,
+        "min": 3847
+      },
+      "objective_improvement_percent": {
+        "max": -73.28828828828829,
+        "median": -73.28828828828829,
+        "min": -73.28828828828829
+      },
+      "resources": {
+        "max": 3847,
+        "median": 3847,
+        "min": 3847
+      },
+      "run_statuses": {
+        "completed": 3
+      },
+      "scheduled": 3,
+      "tokens": {
+        "max": 110586,
+        "median": 97311,
+        "min": 91092
+      },
+      "tool_calls": {
+        "max": 27,
+        "median": 27,
+        "min": 27
+      },
+      "transaction_interval": {
+        "max": 5,
+        "median": 5,
+        "min": 5
+      },
+      "wall_seconds": {
+        "max": 67.06787495804019,
+        "median": 57.74811658298131,
+        "min": 47.85164500004612
+      }
+    }
+  ],
+  "runs": [
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 7,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 268,
+      "estimated_cost_usd": 0.25722,
+      "feasible": true,
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 67,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 30,
+      "resources": 3847,
+      "run": "n16-r0-single-agent",
+      "selected_hash": "009b0f21c1887ffb6ba26aa179a983d1262b4f0f4316c81d10f6887daa06e888",
+      "selection_digest": "9d83ef1ae01b41dfceb039059769d5ce5ff8e91fb891ae317169dafb928b9f6e",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 91092
+    },
+    {
+      "architecture": {
+        "adder_type": "behavioral",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 7,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 272,
+      "estimated_cost_usd": 0.302485,
+      "feasible": true,
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 68,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 0,
+      "requests": 33,
+      "resources": 3812,
+      "run": "n16-r0-four-agent",
+      "selected_hash": "37ba7ab35f3bb6f482d92380d88974b992e517d0fb7dd2f4563be04b5e077955",
+      "selection_digest": "766f7d67d2bd53cce23260c6b16cde67ce4ed322fc7c736fc2111be6b38b6937",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 107167
+    },
+    {
+      "architecture": {
+        "adder_type": "behavioral",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 8,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 272,
+      "estimated_cost_usd": 0.3520225,
+      "feasible": true,
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 68,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 1,
+      "requests": 38,
+      "resources": 3812,
+      "run": "n16-r1-four-agent",
+      "selected_hash": "37ba7ab35f3bb6f482d92380d88974b992e517d0fb7dd2f4563be04b5e077955",
+      "selection_digest": "ee3a384867ee48ae27981cb7e077ea0416e219a40d406427e556373325b48966",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 125239
+    },
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 7,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 268,
+      "estimated_cost_usd": 0.3111,
+      "feasible": true,
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 67,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 1,
+      "requests": 32,
+      "resources": 3847,
+      "run": "n16-r1-single-agent",
+      "selected_hash": "009b0f21c1887ffb6ba26aa179a983d1262b4f0f4316c81d10f6887daa06e888",
+      "selection_digest": "ce81c490183b8dc41cfa67fbf6516c6100d0f8006b984da3ead3cb7ac455cfef",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 110586
+    },
+    {
+      "architecture": {
+        "adder_type": "carry_save",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 7,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 268,
+      "estimated_cost_usd": 0.27255,
+      "feasible": true,
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 67,
+      "method": "single-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 2,
+      "requests": 31,
+      "resources": 3847,
+      "run": "n16-r2-single-agent",
+      "selected_hash": "009b0f21c1887ffb6ba26aa179a983d1262b4f0f4316c81d10f6887daa06e888",
+      "selection_digest": "c096ca4548ba894c976a738e97bb0237f09aa53b704f7c467467e03976453fd9",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 97311
+    },
+    {
+      "architecture": {
+        "adder_type": "behavioral",
+        "lanes": 4,
+        "pipelined": false,
+        "storage_mode": "mux",
+        "topology": "ripple"
+      },
+      "attempts": 8,
+      "diagnosis_errors": 0,
+      "duplicates": 0,
+      "effective_delay": 272,
+      "estimated_cost_usd": 0.3068,
+      "feasible": true,
+      "invalid_actions": 0,
+      "invalid_outputs": 0,
+      "latency": 4,
+      "length": 16,
+      "logic_depth": 68,
+      "method": "four-agent",
+      "overridden_stop_recommendations": 0,
+      "repetition": 2,
+      "requests": 35,
+      "resources": 3812,
+      "run": "n16-r2-four-agent",
+      "selected_hash": "37ba7ab35f3bb6f482d92380d88974b992e517d0fb7dd2f4563be04b5e077955",
+      "selection_digest": "80bd057f7b57c0ec76eeebb651f166aefa20c6c8a70e2d0356d18180a8461803",
+      "status": "completed",
+      "termination_reason": "stagnation",
+      "tokens": 108101
+    }
+  ],
+  "runtime": {
+    "openai": "3.50.0",
+    "python": "3.14.10",
+    "tiktoken": "0.14.0"
+  },
+  "schema": 1,
+  "settings": {
+    "alpha": 4.0,
+    "candidates": 10,
+    "command": "compare",
+    "completion_tokens": 2048,
+    "cycle_limit": 256,
+    "dollars_per_run": 1.5,
+    "goal": "min-area",
+    "input_usd_per_million": 2.5,
+    "iverilog": "iverilog",
+    "length": 16,
+    "lengths": [
+      16
+    ],
+    "live": true,
+    "max_artifact_mib": 128,
+    "max_log_mib": 16,
+    "methods": [
+      "single-agent",
+      "four-agent"
+    ],
+    "min_candidates": 6,
+    "model": "gpt-4o",
+    "model_timeout": 60,
+    "output_usd_per_million": 10.0,
+    "patience": 6,
+    "prompt": null,
+    "provider": "openai",
+    "random_cases": 100,
+    "repetitions": 3,
+    "response_format": "auto",
+    "seed": 48000,
+    "synthesis_flow": "bounded",
+    "synthesis_timeout": 300,
+    "target_area": null,
+    "target_latency": 4,
+    "tokens": 250000,
+    "tool_calls": 200,
+    "tool_timeout": 60,
+    "total_dollar_limit": 9.0,
+    "vvp": "vvp",
+    "wall_seconds": 300.0,
+    "yosys": "yosys"
+  },
+  "source_commit": "c412b1d89676e6fd31dac850772b853f41bdc926",
+  "source_digest": "ede64a0a0aa817135b97bc8559d32a462b0a310eaa4e9e137aaeec64cb448eb7",
+  "totals": {
+    "diagnosis_errors": 0,
+    "duplicates": 0,
+    "estimated_cost_usd": 1.8021775,
+    "invalid_actions": 0,
+    "invalid_outputs": 0,
+    "overridden_stop_recommendations": 0,
+    "requests": 199,
+    "tokens": 639496
+  },
+  "verification": {
+    "audit_checks": "plan and source digests; source/template/measurement correspondence; best feasible selection replay; per-request token/cost sums; journal equality; unique response IDs; held-out report consistency",
+    "audit_script_sha256": "fabe8b11066bbe8ef66c81ad1a528e7b7bf856cc7af1ca866ff435f906b06dcf",
+    "audit_sha256": "926f5c0cb2ff63d4c89e0a95d7ca01bc71536cc0a66a438e47725c531c45f4d0",
+    "completed": 6,
+    "heldout_passed": 6,
+    "heldout_settings_verified": true,
+    "heldout_sha256": "603da971e88665a4fcc270a765fd9539121a3481e23668a15851e9f16b978271",
+    "manifest_sha256": "ed47ea790646c8a7f178fb17c5137d3fafb0297900ffb21ef89a6045536e90f6",
+    "original_heldout_digest_status": "verified",
+    "plan_sha256": "99bf05d1e269174500bf1a862d3ec0f691c0dbf3b8f6dbb7b98cc04cdde789b8",
+    "planned": 6
+  }
+}

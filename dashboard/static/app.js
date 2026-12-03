@@ -5,6 +5,10 @@ let currentRunId = null;
 let currentRunData = null;
 let selectedStepKey = null;
 let pollTimer = null;
+let sessionRunning = false;
+let activeServerStatus = {running:false,status:"idle"};
+let inspectedStep = false;
+let requestedRunId = null;
 
 const el = (id) => document.getElementById(id);
 
@@ -24,6 +28,7 @@ document.querySelectorAll(".goal-pill").forEach((btn) => {
     document.querySelectorAll(".goal-pill").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     selectedGoal = btn.dataset.goal || "min-latency";
+    el("latency-input").value = selectedGoal === "min-area" ? 4 : "";
     if (btn.dataset.prompt) el("prompt-input").value = btn.dataset.prompt;
   });
 });
@@ -52,12 +57,24 @@ el("build-btn").addEventListener("click", async () => {
         goal: selectedGoal,
         method: el("engine-select").value,
         prompt: el("prompt-input").value.trim(),
-        length: 16,
-        candidates: 6,
+        length: Number(el("length-input").value),
+        candidates: Number(el("limit-input").value),
+        min_candidates: Number(el("minimum-input").value),
+        patience: Number(el("patience-input").value),
+        target_latency: el("latency-input").value ? Number(el("latency-input").value) : null,
+        target_area: el("area-input").value ? Number(el("area-input").value) : null,
+        model: el("model-input").value,
+        dollars: Number(el("budget-input").value),
+        tokens: Number(el("tokens-input").value),
+        input_rate: Number(el("input-rate").value),
+        output_rate: Number(el("output-rate").value),
       }),
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
+    sessionRunning = true;
+    currentRunId = data.record_id || data.run_id;
+    requestedRunId = currentRunId;
     selectedStepKey = null;
     setStatus("Running...", "bg-blue-500 animate-pulse");
     updateLiveBanner({ running: true, status: "running", phase: "baseline", phase_detail: "Starting subprocess..." });
@@ -66,16 +83,57 @@ el("build-btn").addEventListener("click", async () => {
     setStatus(err.message || "Error", "bg-red-500");
     updateLiveBanner({ running: false, status: "failed", error: err.message });
   } finally {
-    btn.disabled = false;
-    btn.classList.remove("opacity-60");
+    btn.disabled = sessionRunning;
+    btn.classList.toggle("opacity-60", sessionRunning);
   }
 });
+
+function updateApiSettings() {
+  el("api-settings").classList.toggle("hidden",
+    el("engine-select").value === "sweep" && !el("extend-budget-input").checked);
+}
+el("engine-select").addEventListener("change", updateApiSettings);
+el("extend-budget-input").addEventListener("change", () => {
+  if (el("extend-budget-input").checked && currentRunData?.cli_arguments) {
+    const saved = currentRunData.cli_arguments;
+    el("tokens-input").value = Math.max(Number(el("tokens-input").value), saved.tokens || 0);
+    el("budget-input").value = Math.max(Number(el("budget-input").value), saved.dollars_per_run || 0);
+  }
+  updateApiSettings();
+});
+for (const action of ["pause", "continue", "stop"]) {
+  el(`${action}-btn`).addEventListener("click", async () => {
+    const button = el(`${action}-btn`);
+    button.disabled = true;
+    try {
+      const res = await fetch(`/api/${action}`, {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({run_id: currentRunId, candidates: Number(el("limit-input").value),
+          extend_budgets: el("extend-budget-input").checked,
+          tokens: Number(el("tokens-input").value), dollars: Number(el("budget-input").value)})});
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Control request failed");
+      el("session-reason").textContent = action === "continue" ? "Continuing with cumulative session accounting." : `${action} requested; finishing the current operation.`;
+      if (action === "continue") {
+        currentRunId = data.record_id || data.run_id;
+        requestedRunId = currentRunId;
+        sessionRunning = true;
+        el("build-btn").disabled = true;
+      }
+      startPolling();
+    } catch (err) {
+      el("session-reason").textContent = err.message;
+      button.disabled = false;
+    }
+  });
+}
 
 el("refresh-btn").addEventListener("click", () => loadRuns(true));
 
 el("run-select").addEventListener("change", (e) => {
+  requestedRunId = null;
   currentRunId = e.target.value;
   selectedStepKey = null;
+  inspectedStep = false;
   if (currentRunId) loadRunDetails(currentRunId);
 });
 
@@ -106,13 +164,13 @@ async function loadRuns(autoSelectNewest = false) {
     }
     runs.forEach((r) => {
       const opt = document.createElement("option");
-      opt.value = r.run_id;
+      opt.value = r.record_id || r.run_id;
       const lat = r.best_latency != null ? `${r.best_latency}c` : "…";
-      opt.textContent = `${r.method} · N=${r.length} · ${lat}`;
+      opt.textContent = `${r.method} · N=${r.length} · ${lat} · ${r.status} · ${r.record_id || r.run_id}`;
       sel.appendChild(opt);
     });
-    if (autoSelectNewest || !currentRunId || !runs.some((r) => r.run_id === currentRunId)) {
-      currentRunId = runs[0].run_id;
+    if (autoSelectNewest || !currentRunId || !runs.some((r) => (r.record_id || r.run_id) === currentRunId)) {
+      currentRunId = runs[0].record_id || runs[0].run_id;
     }
     sel.value = currentRunId;
     await loadRunDetails(currentRunId);
@@ -126,14 +184,25 @@ async function loadRunDetails(runId) {
     const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
     const run = await res.json();
     if (!run || run.error) return;
+    if (runId !== currentRunId) return; // Ignore a stale fetch after selection changes.
     currentRunData = run;
+    el("extend-budget-input").disabled = !run.inference_settings;
+    if (!run.inference_settings) el("extend-budget-input").checked = false;
+    updateApiSettings();
     renderAll(run);
+    updateLiveBanner(RunView.statusForSelection(activeServerStatus, run, requestedRunId));
+    if (!pollTimer && RunView.shouldPoll(activeServerStatus, run)) startPolling();
   } catch (e) {
     console.error(e);
   }
 }
 
 function updateLiveBanner(st) {
+  sessionRunning = Boolean(st && st.running);
+  el("build-btn").disabled = sessionRunning;
+  el("pause-btn").disabled = !sessionRunning || Boolean(st.pending_control);
+  el("stop-btn").disabled = !sessionRunning || st.pending_control === "stop";
+  el("continue-btn").disabled = sessionRunning || !currentRunData?.can_continue;
   const banner = el("live-banner");
   const errBox = el("live-error");
   if (!banner) return;
@@ -146,27 +215,33 @@ function updateLiveBanner(st) {
   banner.classList.remove("hidden");
   el("live-run-id").textContent = st.run_id ? `Run: ${st.run_id}` : "";
 
-  if (st.status === "failed") {
+  if (st.error || st.status === "failed") {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-red-500";
     el("live-title").textContent = "Run Failed";
     el("live-detail").textContent = "";
     errBox.classList.remove("hidden");
     errBox.textContent = st.error || "Unknown error";
-  } else if (!st.running && st.status === "completed") {
+  } else if (st.observing) {
+    setStatus("Observing...", "bg-blue-500 animate-pulse");
+    el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-blue-500";
+    el("live-title").textContent = "External run · read only";
+    el("live-detail").textContent = `${st.phase_detail || "Waiting for checkpoints"} · Controls apply to dashboard-launched sessions.`;
+    errBox.classList.add("hidden");
+  } else if (!st.running) {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-emerald-500";
-    el("live-title").textContent = "Run Completed";
-    el("live-detail").textContent = "All results verified.";
+    el("live-title").textContent = st.status || "Finished";
+    el("live-detail").textContent = st.termination_reason || "";
     errBox.classList.add("hidden");
   } else {
     el("live-dot").className = "h-2.5 w-2.5 rounded-full bg-blue-500 animate-ping";
     el("live-title").textContent = "Live Execution";
-    el("live-detail").textContent = st.phase_detail || "Working...";
+    el("live-detail").textContent = st.pending_control ? `${st.pending_control} requested; finishing the current operation.` : st.phase_detail || "Working...";
     errBox.classList.add("hidden");
   }
 
   const activePhase = st.phase || "baseline";
   document.querySelectorAll("#live-stages .stage-chip").forEach((chip) => {
-    const isThis = chip.dataset.stage === activePhase && st.running;
+    const isThis = chip.dataset.stage === activePhase && (st.running || st.observing);
     if (isThis) {
       chip.className = "stage-chip px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-400 text-blue-700 text-center font-semibold animate-pulse";
     } else {
@@ -181,17 +256,19 @@ function startPolling() {
     try {
       const sRes = await fetch("/api/status");
       const st = await sRes.json();
-      updateLiveBanner(st);
-      if (st.run_id && st.run_id !== currentRunId) {
-        currentRunId = st.run_id;
+      activeServerStatus = st;
+      updateLiveBanner(RunView.statusForSelection(st, currentRunData, requestedRunId));
+      const activeId = st.record_id || st.run_id;
+      if (st.running && activeId && activeId !== currentRunId) {
+        currentRunId = activeId;
         selectedStepKey = null;
       }
       await loadRuns(false);
-      if (!st.running) {
+      if (!RunView.shouldPoll(st, currentRunData)) {
         clearInterval(pollTimer);
         pollTimer = null;
         setStatus(st.status === "failed" ? "Failed" : "Ready", st.status === "failed" ? "bg-red-500" : "bg-emerald-500");
-        await loadRuns(true);
+        await loadRuns(false);
       }
     } catch (_) {}
   }, 800);
@@ -201,12 +278,30 @@ function startPolling() {
 // Render All Sections
 // -------------------------------------------------------------
 function renderAll(run) {
+  const budgetDisplay = BudgetDisplay.view(run);
+  el("budget-panel").classList.toggle("hidden", !budgetDisplay.visible);
+  el("budget-tokens").textContent = budgetDisplay.tokens;
+  el("budget-dollars").textContent = budgetDisplay.dollars;
+  el("budget-reason").textContent = budgetDisplay.reason;
+  el("budget-reservations").textContent = budgetDisplay.reserved
+    ? `${budgetDisplay.reserved.toLocaleString()} tokens are retained reservations with unconfirmed usage.`
+    : "Usage is reconciled from model responses; dollar amounts use the configured price estimates.";
   renderKpis(run);
   renderChipSection(run);
   renderTradeoffChart(run);
   renderTimeline(run);
   renderTable(run);
   renderRtl(run);
+  const p = run.progress || {};
+  const used = run.usage?.estimated_cost_usd || 0;
+  const budget = run.inference_settings?.dollars;
+  el("session-progress").textContent = `Iteration ${p.attempts ?? run.attempts?.length ?? 0} / ${p.limit ?? run.config?.candidate_limit ?? "—"} · ${p.distinct_evaluated ?? "—"} distinct tested` +
+    (p.segment_distinct_evaluated != null ? ` · current exploration ${p.segment_distinct_evaluated}/${p.minimum} minimum` : "") +
+    (budget != null ? ` · $${Math.max(0, budget-used).toFixed(4)} estimated budget remaining` : " · no API cost");
+  el("session-reason").textContent = `${run.phase_detail || ""} · ${run.budget_stop?.message || run.termination_reason || "In progress"}` +
+    (run.continuation_unavailable_reason ? ` · Continue unavailable: ${run.continuation_unavailable_reason}` : "") +
+    (run.stop_recommendations?.length ? ` · ${run.stop_recommendations.length} early stop recommendation(s) overridden` : "");
+  el("continue-btn").disabled = sessionRunning || !run.can_continue;
 }
 
 function renderKpis(run) {
@@ -214,12 +309,12 @@ function renderKpis(run) {
   const selected = run.selected || {};
   const usage = run.usage || {};
   const config = run.config || {};
-  const cap = run.resource_cap || 8880;
+  const cap = run.effective_resource_cap ?? run.resource_cap;
 
-  const baseLat = baseline.latency || 16;
+  const baseLat = baseline.latency;
   const bestLat = selected.latency;
   const speedDelta = el("kpi-speed-delta");
-  if (bestLat != null) {
+  if (bestLat != null && baseLat != null) {
     el("kpi-speed").textContent = `${(baseLat / bestLat).toFixed(1)}×`;
     el("kpi-speed-sub").textContent = `${bestLat} cycles (was ${baseLat})`;
     if (speedDelta) {
@@ -229,14 +324,14 @@ function renderKpis(run) {
     }
   } else {
     el("kpi-speed").textContent = "—";
-    el("kpi-speed-sub").textContent = `Baseline ${baseLat}c`;
+    el("kpi-speed-sub").textContent = baseLat != null ? `Baseline ${baseLat}c` : "No baseline measurement";
     if (speedDelta) speedDelta.classList.add("hidden");
   }
 
   const depthDelta = el("kpi-depth-delta");
   if (selected.logic_depth != null) {
     el("kpi-depth").textContent = `${selected.logic_depth}`;
-    el("kpi-depth-sub").textContent = selected.effective_delay != null ? `Delay: ${selected.effective_delay.toLocaleString()}` : "Logic depth";
+    el("kpi-depth-sub").textContent = selected.effective_delay != null ? `Cycles × depth: ${selected.effective_delay.toLocaleString()} (proxy)` : "Logic depth";
     if (depthDelta && baseline.logic_depth != null) {
       const pct = Math.round(((baseline.logic_depth - selected.logic_depth) / baseline.logic_depth) * 100);
       depthDelta.textContent = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
@@ -251,10 +346,10 @@ function renderKpis(run) {
   }
 
   if (selected.resources != null) {
-    const pct = Math.min(100, Math.round((selected.resources / cap) * 100));
+    const pct = cap > 0 ? Math.round((selected.resources / cap) * 100) : null;
     el("kpi-size").textContent = Number(selected.resources).toLocaleString();
-    el("kpi-size-pct").textContent = `${pct}% of ${Number(cap).toLocaleString()}`;
-    el("kpi-size-bar").style.width = `${pct}%`;
+    el("kpi-size-pct").textContent = pct == null ? "No resource cap recorded" : `${pct}% of ${Number(cap).toLocaleString()}`;
+    el("kpi-size-bar").style.width = `${Math.min(100, pct || 0)}%`;
     el("kpi-size-bar").className = `h-full rounded-full transition-all ${pct > 100 ? "bg-amber-500" : "bg-blue-600"}`;
   } else {
     el("kpi-size").textContent = "—";
@@ -262,8 +357,8 @@ function renderKpis(run) {
     el("kpi-size-bar").style.width = "0%";
   }
 
-  const passed = selected.status === "pass";
-  el("kpi-status").textContent = passed ? "Pass" : (run.status || "Pending");
+  const passed = selected.status === "pass" && run.progress?.feasible !== false;
+  el("kpi-status").textContent = passed ? "Pass" : selected.status === "pass" ? "Outside constraints" : (run.status || "Pending");
   el("kpi-status").className = `text-2xl font-bold mt-0.5 ${passed ? "text-emerald-600" : "text-amber-600"}`;
 
   if (config.method === "sweep" || config.method === "scripted") {
@@ -271,7 +366,7 @@ function renderKpis(run) {
   } else {
     const cost = Number(usage.estimated_cost_usd || 0).toFixed(4);
     const toks = Number(usage.accounted_tokens || 0).toLocaleString();
-    el("kpi-cost").textContent = `$${cost} · ${toks} tok`;
+    el("kpi-cost").textContent = `~$${cost} · ${toks} accounted tok`;
   }
 
   el("run-meta").textContent = `${config.method || "run"} · N=${config.length || 16} · ${config.goal || "min-latency"}`;
@@ -290,15 +385,17 @@ function getSteps(run) {
     pipelined: false,
     storage_mode: "mux",
     adder_type: "behavioral",
-    latency: base.latency ?? 16,
+    latency: base.latency ?? null,
     logic_depth: base.logic_depth ?? null,
     resources: base.resources ?? null,
-    selected: false,
-    feasible: true,
+    selected: RunView.winnerKey(run) === "baseline",
+    feasible: base.status === "pass" && base.resources <= (run.effective_resource_cap ?? run.resource_cap)
+      && (run.config?.target_latency == null || base.latency <= run.config.target_latency),
     isBase: true,
   }];
   (run.attempts || []).forEach((att, i) => {
-    const p = att.proposal || {};
+    if (!att.proposal) return;
+    const p = att.proposal;
     const r = att.result || {};
     steps.push({
       key: String(i),
@@ -311,7 +408,8 @@ function getSteps(run) {
       latency: r.latency ?? null,
       logic_depth: r.logic_depth ?? null,
       resources: r.resources ?? null,
-      selected: Boolean(att.selected),
+      selected: RunView.winnerKey(run) === String(i),
+      status: r.status || att.status || "pending",
       feasible: att.feasible,
       isBase: false,
     });
@@ -321,8 +419,8 @@ function getSteps(run) {
 
 function renderChipSection(run) {
   const steps = getSteps(run);
-  if (selectedStepKey === null || !steps.some((s) => s.key === selectedStepKey)) {
-    const win = steps.find((s) => s.selected) || steps[steps.length - 1];
+  if (!inspectedStep || selectedStepKey === null || !steps.some((s) => s.key === selectedStepKey)) {
+    const win = steps.find((s) => s.selected) || steps[0];
     selectedStepKey = win ? win.key : "baseline";
   }
 
@@ -337,6 +435,7 @@ function renderChipSection(run) {
     btn.innerHTML = `<span class="h-1.5 w-1.5 rounded-full ${dotColor}"></span><span>${s.short}</span>`;
     btn.onclick = () => {
       selectedStepKey = s.key;
+      inspectedStep = true;
       renderChipSection(currentRunData);
     };
     pills.appendChild(btn);
@@ -354,10 +453,10 @@ function renderChipSection(run) {
     badge.textContent = `Attempt ${curr.short} · Winner`;
     badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
   } else if (curr.feasible === false) {
-    badge.textContent = `Attempt ${curr.short} · Over Cap`;
+    badge.textContent = `Attempt ${curr.short} · Outside constraints`;
     badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200";
   } else {
-    badge.textContent = `Attempt ${curr.short} · Feasible`;
+    badge.textContent = `Attempt ${curr.short} · ${curr.feasible ? "Feasible" : curr.status || "Pending"}`;
     badge.className = "text-[11px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200";
   }
 
@@ -445,7 +544,7 @@ function buildChipSvg(c, ch) {
     <circle cx="60" cy="38" r="5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1" />
     <rect x="86" y="34" width="566" height="192" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
     <rect x="86" y="34" width="566" height="192" rx="8" fill="url(#die-grid)" />
-    <text x="96" y="48" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">SILICON DIE · DOT_PRODUCT · ${lanes}L-${topo.toUpperCase()}</text>
+    <text x="96" y="48" font-size="8" font-family="JetBrains Mono, monospace" fill="#64748b">RTL SCHEMATIC · DOT_PRODUCT · ${lanes}L-${topo.toUpperCase()}</text>
   `;
 
   // Block 1: Input Buffer (x: 98..194)
@@ -569,12 +668,12 @@ function buildChipSvg(c, ch) {
 }
 
 // -------------------------------------------------------------
-// Visual Trade-off Chart (Cycles vs. Gates + Pareto + Tooltip)
+// Visual Trade-off Chart (Cycles vs. Cells + Pareto + Tooltip)
 // -------------------------------------------------------------
 function renderTradeoffChart(run) {
   const svg = el("tradeoff-svg");
   const tooltip = el("chart-tooltip");
-  const cap = run.resource_cap || 8880;
+  const cap = run.effective_resource_cap ?? run.resource_cap;
   const pts = [];
 
   if (run.baseline && run.baseline.latency && run.baseline.resources) {
@@ -590,7 +689,7 @@ function renderTradeoffChart(run) {
         info: `${p.lanes || 1}L ${p.topology || "ripple"} ${p.storage_mode || "mux"}`,
         x: r.resources,
         y: r.latency,
-        kind: a.selected ? "win" : a.feasible ? "ok" : "over",
+        kind: RunView.winnerKey(run) === String(idx) ? "win" : a.feasible ? "ok" : "over",
       });
     }
   });
@@ -600,7 +699,7 @@ function renderTradeoffChart(run) {
     return;
   }
 
-  const maxX = Math.max(cap * 1.1, ...pts.map((p) => p.x)) * 1.05;
+  const maxX = Math.max((cap || 0) * 1.1, ...pts.map((p) => p.x)) * 1.05;
   const maxY = Math.max(...pts.map((p) => p.y)) * 1.15;
   const padL = 36, padR = 14, padT = 14, padB = 24;
   const W = 420 - padL - padR;
@@ -620,8 +719,8 @@ function renderTradeoffChart(run) {
     <line x1="${padL}" y1="${padT + H}" x2="${420 - padR}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
     <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + H}" stroke="#cbd5e1" stroke-width="1" />
     <line x1="${capX}" y1="${padT}" x2="${capX}" y2="${padT + H}" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 3" />
-    <text x="${capX - 4}" y="${padT + 10}" text-anchor="end" font-size="9" font-family="JetBrains Mono, monospace" fill="#ef4444">Cap ${cap.toLocaleString()}</text>
-    <text x="${padL + W / 2}" y="145" text-anchor="middle" font-size="9" fill="#64748b">Chip Size (Gates) →</text>
+    <text x="${capX - 4}" y="${padT + 10}" text-anchor="end" font-size="9" font-family="JetBrains Mono, monospace" fill="#ef4444">Cap ${cap == null ? "pending" : cap.toLocaleString()}</text>
+    <text x="${padL + W / 2}" y="145" text-anchor="middle" font-size="9" fill="#64748b">Generic cells →</text>
     <text x="10" y="${padT + H / 2}" text-anchor="middle" font-size="9" fill="#64748b" transform="rotate(-90 10 ${padT + H / 2})">Cycles</text>
   `;
 
@@ -668,6 +767,7 @@ function renderTradeoffChart(run) {
     });
     circle.addEventListener("click", () => {
       selectedStepKey = pt.key;
+      inspectedStep = true;
       renderChipSection(currentRunData);
     });
   });
@@ -684,24 +784,26 @@ function renderTimeline(run) {
     return;
   }
 
-  box.innerHTML = attempts.map((att) => {
+  box.innerHTML = attempts.map((att, index) => {
     const p = att.proposal || {};
     const r = att.result || {};
-    const badge = att.selected
+    const badge = RunView.winnerKey(run) === String(index)
       ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Winner</span>`
       : att.feasible
       ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">Feasible</span>`
-      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">Over Cap</span>`;
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">${escapeHtml(RunView.attemptStatus(run, att))}</span>`;
 
-    const summary = p.hypothesis ? escapeHtml(p.hypothesis) : `Tried ${p.lanes || 1} lanes (${p.topology || "ripple"})`;
-    const interp = att.benchmarker && att.benchmarker.interpretation ? escapeHtml(att.benchmarker.interpretation) : "";
+    const summary = p.hypothesis ? escapeHtml(p.hypothesis) : att.proposal ? `Proposed ${p.lanes} lanes (${p.topology || "ripple"})` : "No valid architecture proposal was recorded.";
+    const architecture = att.proposal ? `${p.lanes}L · ${p.topology || "ripple"} · ${p.storage_mode || "mux"} · ${p.adder_type || "behavioral"}${p.pipelined ? " · pipe" : ""}` : "No proposal";
+    const interp = r.status === "pass" ? `${r.latency} cycles · ${r.resources} generic cells` +
+      (r.logic_depth != null ? ` · ${r.logic_depth} logic levels · cycles × depth = ${r.effective_delay} (proxy, not time)` : "") : escapeHtml(att.error || r.error || "");
 
     return `
       <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2">
             <span class="font-mono text-xs font-semibold text-slate-900">#${att.number}</span>
-            <span class="text-xs font-medium text-slate-800">${p.lanes || 1}L · ${p.topology || "ripple"} · ${p.storage_mode || "mux"} · ${p.adder_type || "behavioral"}${p.pipelined ? " · pipe" : ""}</span>
+            <span class="text-xs font-medium text-slate-800">${escapeHtml(architecture)}</span>
             ${badge}
           </div>
           <p class="text-[11px] text-slate-600">${summary}</p>
@@ -724,27 +826,28 @@ function renderTable(run) {
   rows.push(`
     <tr class="text-slate-400">
       <td class="py-2">Base</td><td>1</td><td>ripple</td><td>false</td><td>mux</td><td>behavioral</td>
-      <td>${base.latency ?? 16}</td><td>${base.logic_depth ?? "—"}</td>
+      <td>${base.latency ?? "—"}</td><td>${base.logic_depth ?? "—"}</td>
       <td>${base.resources != null ? Number(base.resources).toLocaleString() : "—"}</td>
       <td class="py-2 text-right">Reference</td>
     </tr>
   `);
-  (run.attempts || []).forEach((att) => {
+  (run.attempts || []).forEach((att, index) => {
     const p = att.proposal || {};
     const r = att.result || {};
-    const status = att.selected
+    const winner = RunView.winnerKey(run) === String(index);
+    const status = winner
       ? `<span class="text-emerald-600 font-semibold">Winner</span>`
       : att.feasible
       ? `<span class="text-blue-600">Feasible</span>`
-      : `<span class="text-amber-600">Over Cap</span>`;
+      : `<span class="text-amber-600">${escapeHtml(RunView.attemptStatus(run, att))}</span>`;
     rows.push(`
-      <tr class="${att.selected ? "bg-emerald-50/50" : "hover:bg-slate-50/80"} transition">
+      <tr class="${winner ? "bg-emerald-50/50" : "hover:bg-slate-50/80"} transition">
         <td class="py-2 pl-2 font-semibold">#${att.number}</td>
         <td>${p.lanes ?? "—"}</td>
-        <td>${p.topology || "ripple"}</td>
-        <td>${p.pipelined ? "true" : "false"}</td>
-        <td>${p.storage_mode || "mux"}</td>
-        <td>${p.adder_type || "behavioral"}</td>
+        <td>${att.proposal ? p.topology || "ripple" : "—"}</td>
+        <td>${att.proposal ? p.pipelined ? "true" : "false" : "—"}</td>
+        <td>${att.proposal ? p.storage_mode || "mux" : "—"}</td>
+        <td>${att.proposal ? p.adder_type || "behavioral" : "—"}</td>
         <td>${r.latency ?? "—"}</td>
         <td>${r.logic_depth ?? "—"}</td>
         <td>${r.resources != null ? Number(r.resources).toLocaleString() : "—"}</td>
@@ -756,20 +859,17 @@ function renderTable(run) {
 }
 
 function renderRtl(run) {
-  const attempts = run.attempts || [];
-  const win = attempts.find((a) => a.selected) || attempts[attempts.length - 1];
-  const p = (win && win.proposal) || {};
-  el("rtl-code").textContent = `// Selected Configuration:
-// lanes=${p.lanes || 1}, topology=${p.topology || "ripple"}, pipelined=${Boolean(p.pipelined)}, storage=${p.storage_mode || "mux"}, adder=${p.adder_type || "behavioral"}
-// Candidate Hash: ${(run.selected && run.selected.candidate_hash) || "—"}`;
+  el("rtl-code").textContent = run.selected_rtl || "// No verified saved RTL available for this run.";
+  el("copy-rtl-btn").disabled = !run.selected_rtl;
 }
 
 // Initial boot
 loadRuns(true);
 fetch("/api/status").then((r) => r.json()).then((st) => {
-  updateLiveBanner(st);
-  if (st.running) {
-    setStatus("Running...", "bg-blue-500 animate-pulse");
+  activeServerStatus = st;
+  updateLiveBanner(RunView.statusForSelection(st, currentRunData, requestedRunId));
+  if (RunView.shouldPoll(st, currentRunData)) {
+    setStatus(st.running ? "Running..." : "Observing...", "bg-blue-500 animate-pulse");
     startPolling();
   }
 }).catch(() => {});

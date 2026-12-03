@@ -1,17 +1,34 @@
 """Per-run reservations and explicit, bounded OpenAI calls."""
 from __future__ import annotations
 import math
+import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Mapping
+from pathlib import Path
 from .config import get_openai_client, settings
+from .records import digest, write_json
+from .token_estimates import estimate_prompt
 
 # Legacy estimates only; live experiments must provide frozen prices.
 MODEL_PRICING = {"gpt-4o": (2.50, 10.00), "gpt-4o-mini": (0.15, 0.60),
                  "gpt-4-turbo": (10.00, 30.00)}
 
 class BudgetExceededError(RuntimeError):
-    pass
+    def __init__(self, message, *, code="budget_limit", details=None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+def read_usage_journal(path, run_id):
+    snapshot = json.loads(Path(path).read_text())
+    if not isinstance(snapshot, dict):
+        raise ValueError('Invalid usage journal')
+    claimed = snapshot.pop('digest', None)
+    if (snapshot.get('schema') != 1 or snapshot.get('run_id') != run_id
+            or not isinstance(snapshot.get('usage'), dict) or digest(snapshot) != claimed):
+        raise ValueError('Usage journal integrity or run identity mismatch')
+    return snapshot['usage']
 
 def calculate_cost(model, prompt_tokens, completion_tokens, pricing=None):
     rates = pricing if pricing is not None else MODEL_PRICING.get(model)
@@ -40,6 +57,9 @@ class TokenRecord:
     usage: TokenUsage
     usage_known: bool = True
     state: str = "reported"
+    estimation: dict | None = None
+    resolved_model: str | None = None
+    response_id: str | None = None
 
 @dataclass
 class BudgetTracker:
@@ -48,10 +68,32 @@ class BudgetTracker:
     pricing: tuple[float, float] | None = None
     records: list[TokenRecord] = field(default_factory=list)
     blocked: bool = False
+    last_rejection: dict | None = None
+    _journal_path: Path | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self):
         if self.max_total_tokens <= 0 or not math.isfinite(self.max_cost_usd) or self.max_cost_usd <= 0:
             raise ValueError("Token and dollar budgets must be positive and finite")
+
+    def bind_journal(self, path):
+        path = Path(path).resolve()
+        if self._journal_path is not None and self._journal_path != path:
+            raise ValueError('A budget tracker cannot be shared across run journals')
+        self._journal_path = path
+        self._persist()
+
+    def _persist(self):
+        if self._journal_path is not None:
+            snapshot = {'schema': 1, 'run_id': self._journal_path.parent.name, 'usage': self.to_dict()}
+            snapshot['digest'] = digest(snapshot)
+            write_json(self._journal_path, snapshot)
+
+    def release_unsent(self, record):
+        """Release a reservation only when client setup failed before transport."""
+        if record.state != 'reserved' or not any(record is item for item in self.records):
+            raise ValueError('Unknown or reconciled reservation')
+        self.records.remove(record)
+        self._persist()
 
     @property
     def total_tokens(self):
@@ -73,23 +115,59 @@ class BudgetTracker:
     def remaining_tokens(self):
         return max(0, self.max_total_tokens - self.total_tokens)
 
-    def check_budget(self):
-        if self.blocked or self.total_tokens >= self.max_total_tokens or self.total_cost_usd >= self.max_cost_usd:
-            raise BudgetExceededError("Token budget exceeded or cost/usage accounting stopped this run")
+    @property
+    def remaining_dollars(self):
+        return max(0.0, self.max_cost_usd - self.total_cost_usd)
 
-    def reserve(self, role, model, prompt_bound, completion_bound):
+    def budget_snapshot(self):
+        return {"token_limit": self.max_total_tokens, "tokens_used": self.total_tokens,
+                "tokens_remaining": self.remaining_tokens, "dollar_limit": self.max_cost_usd,
+                "estimated_dollars_used": self.total_cost_usd,
+                "estimated_dollars_remaining": self.remaining_dollars}
+
+    def check_budget(self):
+        if self.blocked:
+            state = self.records[-1].state if self.records else "unknown"
+            raise BudgetExceededError("Accounting stopped: " + state,
+                                      code="accounting_blocked", details=self.budget_snapshot())
+        if self.total_tokens >= self.max_total_tokens:
+            raise BudgetExceededError("Session token limit reached", code="token_limit",
+                                      details=self.budget_snapshot())
+        if self.total_cost_usd >= self.max_cost_usd:
+            raise BudgetExceededError("Session estimated dollar limit reached", code="dollar_limit",
+                                      details=self.budget_snapshot())
+
+    def reserve(self, role, model, prompt_bound, completion_bound, estimation=None):
         self.check_budget()
         if type(prompt_bound) is not int or type(completion_bound) is not int or min(prompt_bound, completion_bound) < 1:
             raise ValueError("Reservation bounds must be positive integers")
         cost = calculate_cost(model, prompt_bound, completion_bound, self.pricing)
-        if (self.total_tokens + prompt_bound + completion_bound > self.max_total_tokens
-                or self.total_cost_usd + cost > self.max_cost_usd):
-            raise BudgetExceededError("Insufficient budget for the next request reservation")
+        needed = prompt_bound + completion_bound
+        token_shortfall = needed > self.remaining_tokens
+        dollar_shortfall = cost > self.remaining_dollars
+        if token_shortfall or dollar_shortfall:
+            limits = (["tokens"] if token_shortfall else []) + (["dollars"] if dollar_shortfall else [])
+            details = dict(self.budget_snapshot(), limiting_budgets=limits, role=role, model=model,
+                           prompt_tokens_reserved=prompt_bound, completion_tokens_reserved=completion_bound,
+                           next_request_tokens=needed, next_request_estimated_dollars=cost,
+                           estimation=estimation)
+            self.last_rejection = details
+            parts = []
+            if token_shortfall:
+                parts.append(f"Token reservation requires {needed:,}; {self.remaining_tokens:,} remain")
+            if dollar_shortfall:
+                parts.append(f"Dollar reservation requires ${cost:.4f}; ${self.remaining_dollars:.4f} remain")
+            raise BudgetExceededError("; ".join(parts), code="request_reservation", details=details)
         record = TokenRecord(datetime.now(timezone.utc).isoformat(), role, model,
                              TokenUsage(prompt_bound, completion_bound,
                                         prompt_bound + completion_bound, cost),
-                             False, "reserved")
+                             False, "reserved", estimation)
         self.records.append(record)
+        try:
+            self._persist()  # Must succeed before a client or transport can start.
+        except BaseException:
+            self.records.remove(record)
+            raise
         return record
 
     def reconcile(self, record, prompt_tokens=None, completion_tokens=None):
@@ -99,6 +177,7 @@ class BudgetTracker:
                 or min(prompt_tokens, completion_tokens) < 0):
             record.state = "unknown_usage_reservation_retained"
             self.blocked = True
+            self._persist()
             return record.usage
         cost = calculate_cost(record.model, prompt_tokens, completion_tokens, self.pricing)
         if (prompt_tokens > record.usage.prompt_tokens
@@ -108,6 +187,7 @@ class BudgetTracker:
                                   prompt_tokens + completion_tokens, cost)
         record.usage_known = True
         record.state = "reported_bound_exceeded" if self.blocked else "reported"
+        self._persist()
         # Preserve the paid response, including when it consumes the exact limit.
         return record.usage
 
@@ -118,7 +198,9 @@ class BudgetTracker:
         self.records.append(TokenRecord(datetime.now(timezone.utc).isoformat(), role, model, usage))
         if self.total_tokens > self.max_total_tokens or self.total_cost_usd > self.max_cost_usd:
             self.blocked = True
+            self._persist()
             raise BudgetExceededError("Token budget exceeded")
+        self._persist()
         return usage
 
     def usage_by_role(self):
@@ -129,7 +211,10 @@ class BudgetTracker:
 
     def to_dict(self):
         return {"accounted_tokens": self.total_tokens, "estimated_cost_usd": self.total_cost_usd,
-                "blocked": self.blocked, "records": [asdict(r) for r in self.records]}
+                "reported_tokens": sum(r.usage.total_tokens for r in self.records if r.usage_known),
+                "retained_reservation_tokens": sum(r.usage.total_tokens for r in self.records if not r.usage_known),
+                "blocked": self.blocked, "last_rejection": self.last_rejection,
+                **self.budget_snapshot(), "records": [asdict(r) for r in self.records]}
 
     def summary(self):
         lines = [f"Tokens: {self.total_tokens:,} / {self.max_total_tokens:,}",
@@ -152,29 +237,59 @@ class LLMService:
         self.model = model or settings.openai_model
         self.client_factory = client_factory
         self.timeout = timeout
+        self._client = None
+        self._closed = False
         if not self.model:
             raise ValueError("Select a model explicitly")
 
+    def close(self):
+        """Release this service's client; subsequent requests are disallowed."""
+        if not self._closed:
+            self._closed = True
+            if self._client is not None:
+                self._client.close()
+
     def complete(self, role, messages: list[Mapping[str, str]], temperature=0.2,
-                 max_completion_tokens=2048):
+                 max_completion_tokens=2048, json_mode=False, response_schema=None):
+        if self._closed:
+            raise RuntimeError('LLM service is closed')
         if not messages or any(set(m) != {"role", "content"} or
                                not all(isinstance(v, str) for v in m.values()) for m in messages):
             raise ValueError("Only text role/content messages are supported")
         if type(max_completion_tokens) is not int or max_completion_tokens < 1:
             raise ValueError("An explicit positive completion cap is required")
-        # Conservative byte allowance plus framing; not a provider-certified
-        # bound for all future models. Any reported overrun stops further calls.
-        prompt_bound = 256 + sum(len(m["content"].encode("utf-8")) + 256 for m in messages)
-        client = self.client_factory() if self.client_factory else get_openai_client(self.timeout)
-        reservation = self.tracker.reserve(role, self.model, prompt_bound, max_completion_tokens)
+        estimation = estimate_prompt(messages, self.model)
+        if response_schema is not None:
+            # Provider schema framing is not identical to ordinary messages.
+            # Reserve serialized UTF-8 bytes plus overhead, then reconcile the
+            # complete provider prompt usage. Never omit schema input costs.
+            schema_allowance = len(json.dumps(response_schema, separators=(',', ':')).encode('utf-8')) + 256
+            estimation['schema_tokens_reserved'] = schema_allowance
+            estimation['prompt_tokens_reserved'] += schema_allowance
+        reservation = self.tracker.reserve(role, self.model, estimation["prompt_tokens_reserved"],
+                                           max_completion_tokens, estimation=estimation)
+        # Reserve before constructing a client: denied requests are entirely local.
         try:
+            if self._client is None:
+                self._client = self.client_factory() if self.client_factory else get_openai_client(self.timeout)
+            client = self._client
+        except BaseException:
+            self.tracker.release_unsent(reservation)  # No transport was attempted.
+            raise
+        try:
+            options = ({"response_format": {"type": "json_schema", "json_schema": response_schema}}
+                       if response_schema is not None else {"response_format": {"type": "json_object"}} if json_mode else {})
             response = client.chat.completions.create(
                 model=self.model, messages=messages, temperature=temperature,
-                max_completion_tokens=max_completion_tokens, timeout=self.timeout)
-        except Exception:
+                max_completion_tokens=max_completion_tokens, timeout=self.timeout, **options)
+        except BaseException:
+            # Ctrl+C can interrupt a request after it reaches the provider.
+            # Preserve its reservation and disallow another request on reuse.
             self.tracker.reconcile(reservation)
             raise
         reported = getattr(response, "usage", None)
+        reservation.resolved_model = response.model if isinstance(getattr(response, 'model', None), str) else None
+        reservation.response_id = response.id if isinstance(getattr(response, 'id', None), str) else None
         usage = self.tracker.reconcile(
             reservation, getattr(reported, "prompt_tokens", None),
             getattr(reported, "completion_tokens", None))

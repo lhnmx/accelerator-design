@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import MagicMock, patch
@@ -57,39 +58,75 @@ class FeedbackTests(unittest.TestCase):
             verify_run(run)
 
     def test_tool_failures_and_budget_exhaustion_have_distinct_statuses(self):
-        for status, expected in (("infrastructure_error", "infrastructure_failed"),
+        failures = (("infrastructure_error", "infrastructure_failed"),
                                  ("artifact_limit", "infrastructure_failed"),
                                  ("log_limit", "infrastructure_failed"),
                                  ("wall_timeout", "budget_stopped"),
-                                 ("tool_budget", "budget_stopped")):
-            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                                 ("tool_budget", "budget_stopped"))
+        for goal, (status, expected) in product(
+                ("min-latency", "min-area", "min-delay", "balanced"), failures):
+            with self.subTest(goal=goal, status=status), tempfile.TemporaryDirectory() as tmp:
                 evaluator = FakeEvaluator()
-                evaluator.behavior[2] = {"status": status, "error": "injected"}
-                method = SequenceMethod([2])
-                method.diagnose = MagicMock()
-                method.interpret = MagicMock()
+                evaluator.behavior[1] = {"effective_delay": 100}
+                evaluator.behavior[2] = {"status": status, "error": "injected",
+                                         "latency": None, "resources": None}
+                method = SequenceMethod([2, 4])
+                method.diagnose = MagicMock(return_value={"diagnosis": "failure", "recommendation": "repair"})
+                method.interpret = MagicMock(return_value={"interpretation": "checked"})
                 run = Controller(Path(tmp)/"run", evaluator, method,
-                                 RunConfig("test", candidate_limit=1)).run()
+                                 RunConfig("test", goal=goal, target_latency=16, candidate_limit=2)).run()
                 self.assertEqual(run["status"], expected)
                 self.assertEqual(run["termination_reason"], status)
                 self.assertEqual(run["selected"]["latency"], 16)
                 self.assertFalse(run["attempts"][0]["repairable"])
+                self.assertEqual(len(run["attempts"]), 1)
+                self.assertNotIn("error", run["attempts"][0])
                 method.diagnose.assert_not_called()
                 method.interpret.assert_not_called()
                 verify_run(run)
 
+    def test_missing_measurements_allow_design_failure_diagnosis_and_repair(self):
+        for goal in ("min-latency", "min-area", "min-delay", "balanced"):
+            with self.subTest(goal=goal), tempfile.TemporaryDirectory() as tmp:
+                evaluator = FakeEvaluator()
+                evaluator.behavior[1] = {"effective_delay": 100}
+                evaluator.behavior[8] = {"status": "simulate_failed", "latency": None,
+                                         "resources": None, "error": "incorrect result"}
+                evaluator.behavior[2] = {"effective_delay": 50}
+                method = SequenceMethod([8, 2], ["explore", "repair"])
+                method.diagnose = MagicMock(return_value={"diagnosis": "wrong output", "recommendation": "repair"})
+                method.interpret = MagicMock(return_value={"interpretation": "checked"})
+                run = Controller(Path(tmp)/"run", evaluator, method,
+                                 RunConfig("test", goal=goal, target_latency=16, candidate_limit=2)).run()
+                self.assertEqual(run["status"], "completed")
+                self.assertEqual(len(run["attempts"]), 2)
+                self.assertTrue(run["attempts"][0]["repairable"])
+                self.assertNotIn("error", run["attempts"][0])
+                self.assertEqual(run["attempts"][1]["parent_hash"], digest(render(8)))
+                method.diagnose.assert_called_once()
+                method.interpret.assert_called_once()
+                verify_run(run)
+
     def test_invalid_evidence_stops_without_model_diagnosis(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            evaluator = FakeEvaluator()
-            evaluator.behavior[8] = {"candidate_hash": "0"*64}
-            method = SequenceMethod([8])
-            method.diagnose = MagicMock()
-            run = Controller(Path(tmp)/"run", evaluator, method,
-                             RunConfig("test", candidate_limit=1)).run()
-            self.assertEqual(run["status"], "infrastructure_failed")
-            self.assertEqual(run["termination_reason"], "invalid_evaluation_evidence")
-            self.assertFalse(run["attempts"][0]["repairable"])
-            method.diagnose.assert_not_called()
+        invalid = ({"candidate_hash": "0"*64}, {"resources": None}, {"latency": None})
+        for goal, evidence in product(("min-latency", "min-area", "min-delay", "balanced"), invalid):
+            with self.subTest(goal=goal, evidence=evidence), tempfile.TemporaryDirectory() as tmp:
+                evaluator = FakeEvaluator()
+                evaluator.behavior[1] = {"effective_delay": 100}
+                evaluator.behavior[8] = evidence
+                method = SequenceMethod([8, 2])
+                method.diagnose = MagicMock(return_value={"diagnosis": "failure", "recommendation": "repair"})
+                method.interpret = MagicMock(return_value={"interpretation": "checked"})
+                run = Controller(Path(tmp)/"run", evaluator, method,
+                                 RunConfig("test", goal=goal, candidate_limit=2)).run()
+                self.assertEqual(run["status"], "infrastructure_failed")
+                self.assertEqual(run["termination_reason"], "invalid_evaluation_evidence")
+                self.assertEqual(len(run["attempts"]), 1)
+                self.assertFalse(run["attempts"][0]["repairable"])
+                self.assertNotIn("error", run["attempts"][0])
+                method.diagnose.assert_not_called()
+                method.interpret.assert_not_called()
+                verify_run(run)
 
     def test_malformed_diagnosis_preserves_failure_and_allows_repair(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -158,6 +195,60 @@ class FeedbackTests(unittest.TestCase):
 
 
 class AgentFeedbackTests(unittest.TestCase):
+    def test_rejected_action_feedback_reaches_model_and_clears_after_recovery(self):
+        for single, response_format in product((False, True), ('json_object', 'json_schema')):
+            with self.subTest(single=single, response_format=response_format), tempfile.TemporaryDirectory() as tmp:
+                incumbent = digest(render(1))
+                replies = [
+                    {"action": "repair", "parent": incumbent, "reason": "baseline misses target"},
+                    {"action": "explore", "parent": "incorrect-parent", "reason": "try again"},
+                    {"action": "explore", "parent": incumbent, "reason": "use legal parent"},
+                    {"lanes": 2, "hypothesis": "reduce cycles"},
+                    {"cases": [], "diagnosis": "fixed suite"},
+                    {"interpretation": "correct"},
+                    {"action": "explore", "parent": digest(render(2)), "reason": "continue"},
+                    {"lanes": 4, "hypothesis": "reduce cycles further"},
+                    {"cases": [], "diagnosis": "fixed suite"},
+                    {"interpretation": "correct"},
+                ]
+                service = MagicMock(model="offline-test")
+                sequence = iter(replies)
+                def complete(role, messages, **kwargs):
+                    reply = next(sequence)
+                    if response_format == 'json_schema' and 'lanes' in reply:
+                        table = json.loads(messages[-1]['content'].split('\nDATA:\n', 1)[1])['untested_architectures']
+                        wanted = dict(lanes=reply['lanes'], topology='ripple', pipelined=False,
+                                      storage_mode='mux', adder_type='behavioral')
+                        choice = next(dict(zip(table['columns'], row))['choice'] for row in table['rows']
+                                      if all(dict(zip(table['columns'], row))[k] == v for k,v in wanted.items()))
+                        reply = {'choice':choice, 'hypothesis':reply['hypothesis']}
+                    return NS(content=json.dumps(reply), finish_reason='stop')
+                service.complete.side_effect = complete
+                method = AgentMethod(service, 16, single=single, response_format=response_format)
+                run = Controller(Path(tmp)/"run", FakeEvaluator(), method, RunConfig(
+                    "test", method="single-agent" if single else "four-agent",
+                    candidate_limit=2, min_candidates=2, target_latency=8)).run()
+                self.assertEqual(run["status"], "completed")
+                self.assertEqual(len(run["invalid_actions"]), 2)
+                self.assertEqual(len(run["attempts"]), 2)
+                self.assertEqual(run["selected"]["latency"], 4)
+                calls = service.complete.call_args_list
+                def payload(index):
+                    return json.loads(calls[index].args[1][-1]["content"].split("\nDATA:\n", 1)[1])
+                self.assertEqual(payload(0)["action_options"], {
+                    "explore_parent": incumbent, "repair_parents": []})
+                self.assertNotIn("action_feedback", payload(0))
+                self.assertIn("Repair requires", payload(1)["action_feedback"]["error"])
+                self.assertEqual(payload(1)["action_feedback"]["rejections_until_stop"], 2)
+                self.assertIn("incumbent", payload(2)["action_feedback"]["error"])
+                self.assertEqual(payload(2)["action_feedback"]["consecutive_rejections"], 2)
+                self.assertEqual(payload(2)["action_feedback"]["rejections_until_stop"], 1)
+                for index in (3, 4, 5, 6):
+                    self.assertNotIn("action_feedback", payload(index))
+                self.assertEqual(payload(6)["action_options"]["explore_parent"], digest(render(2)))
+                self.assertEqual(payload(6)["action_options"]["repair_parents"], [])
+                verify_run(run)
+
     def test_failure_diagnosis_repair_flow_uses_shared_budget_and_correct_context(self):
         for single in (False, True):
             for failure in ("simulate_failed", "resource_cap_exceeded"):
@@ -192,12 +283,12 @@ class AgentFeedbackTests(unittest.TestCase):
                     if failure == "simulate_failed":
                         evaluator.behavior[8] = {"status": failure, "error": "incorrect result"}
                     run = Controller(Path(tmp)/"run", evaluator, method, RunConfig(
-                        "test", method="single-agent" if single else "four-agent", candidate_limit=3), tracker).run()
+                        "test", method="single-agent" if single else "four-agent", candidate_limit=3, min_candidates=2, target_latency=8), tracker).run()
                     self.assertEqual(run["status"], "completed")
-                    self.assertEqual(run["termination_reason"], "explicit_stop")
+                    self.assertEqual(run["termination_reason"], "target_achieved")
                     self.assertEqual(run["selected"]["latency"], 8)
-                    self.assertEqual(tracker.total_tokens, 60*len(replies))
-                    self.assertEqual([r.role for r in tracker.records], ["single"]*len(roles) if single else roles)
+                    self.assertEqual(tracker.total_tokens, 60*(len(replies)-1))
+                    self.assertEqual([r.role for r in tracker.records], ["single"]*(len(roles)-1) if single else roles[:-1])
                     self.assertEqual(set(method.contexts), {"single"} if single else set(roles))
                     calls = client.chat.completions.create.call_args_list
                     def payload(index):
@@ -206,9 +297,12 @@ class AgentFeedbackTests(unittest.TestCase):
                     next_action = 5 if failure == "resource_cap_exceeded" else 4
                     feedback = run["attempts"][0]["feedback"]
                     self.assertEqual(payload(next_action)["recent_attempts"][0]["feedback"], feedback)
+                    self.assertEqual(payload(next_action)["action_options"], {
+                        "explore_parent": digest(render(1)), "repair_parents": [digest(render(8))]})
                     self.assertEqual(payload(next_action+1)["feedback"]["tester_diagnosis"]["recommendation"],
                                      "use two lanes")
-                    self.assertEqual(payload(next_action+1)["parent_source"], render(8))
+                    self.assertEqual(payload(next_action+1)["parent_architecture"]["lanes"], 8)
+                    self.assertNotIn("parent_source", payload(next_action+1))
                     verify_run(run)
 
     def test_agent_rejects_nontext_diagnosis(self):

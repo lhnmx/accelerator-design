@@ -29,10 +29,15 @@ class ToolRunner:
             raise ValueError("Output limits must be positive byte counts")
         if self.calls >= self.max_calls:
             raise ToolError("tool_budget", "Tool call budget exhausted")
-        remaining = self.deadline - time.monotonic()
+        started = time.monotonic()
+        remaining = self.deadline - started
         if remaining <= 0:
             raise ToolError("wall_timeout", "Run wall time exhausted")
-        timeout = min(timeout, remaining)
+        # Charge process setup to both budgets, and retain which deadline wins.
+        # A global timeout cannot be repaired by proposing different hardware.
+        wall_limited = remaining <= timeout
+        deadline = min(self.deadline, started + timeout)
+        timeout = deadline - started
         self.calls += 1
         cwd = Path(cwd).resolve()
         env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
@@ -62,7 +67,6 @@ class ToolRunner:
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          start_new_session=True,
                                          preexec_fn=limits if os.name == "posix" else None)
-                deadline = time.monotonic() + timeout
                 written = 0
                 try:
                     # Drain output while waiting: logs have an independent bound,
@@ -72,6 +76,8 @@ class ToolRunner:
                         while selector.get_map() or child.poll() is None:
                             remaining = deadline - time.monotonic()
                             if remaining <= 0:
+                                if wall_limited:
+                                    raise ToolError("wall_timeout", f"Run wall time exhausted during {label}")
                                 raise ToolError("tool_timeout", f"{label} exceeded {timeout:.2f}s")
                             for key, _ in selector.select(min(remaining, 0.1)):
                                 chunk = os.read(key.fileobj.fileno(), 65536)
