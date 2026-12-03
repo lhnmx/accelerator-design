@@ -15,7 +15,7 @@
     <div class="reveal">
       <div class="slides">
 
-        <section>
+        <section class="title-slide" style="text-align: center;">
           <h1>Accelerator Design Lab</h1>
           <p class="subtitle">
             LLM-Assisted Hardware Design &amp; Deterministic Evaluation Pipeline
@@ -26,9 +26,6 @@
             <span class="pill">4-Agent vs. Sweep</span>
             <span class="pill">Budget &amp; Held-Out Integrity</span>
           </div>
-          <p class="footnote" style="margin-top: 2.2em;">
-            Navigate with Arrow keys / Space · Press <code>Esc</code> for overview · Press <code>S</code> for speaker notes
-          </p>
         </section>
 
         <section>
@@ -66,32 +63,42 @@
 
         <section>
           <h2>Implemented Architecture</h2>
-          <p style="text-align:left; margin-bottom: 0.45em;">
-            Four-agent recurring loop with separate bounded role contexts, governed by a deterministic controller:
-          </p>
           <div class="mermaid-wrap">
             <pre class="mermaid">
-flowchart TB
-    UI["Dashboard / CLI"] --> BASE["Validate Baseline / Incumbent"]
-    BASE --> GATE{"Budget &amp; Stop Checks"}
-    GATE -->|"Continue"| O["1. Orchestrator: Explore or Repair"]
-    O --> D["2. Designer: Pick RTL Params"]
-    D --> RTL["Controller: Trusted RTL + Hash Dedup"]
-    RTL --> T["3. Tester: Supplemental Vectors"]
-    T --> E["Icarus + Yosys: Simulate &amp; Synthesize"]
-    E --> S["Controller: Validate &amp; Update Incumbent"]
-    S --> B["4. Benchmarker: Interpret Metrics"]
+flowchart LR
+    UI["Dashboard / CLI"] --> GATE{"Budget &amp; Stop"}
+    GATE -->|"Done"| F["Finalize Segment"]
+
+    subgraph LOOP["Recurring 4-Agent Loop"]
+      direction TB
+      subgraph TOP[" "]
+        direction LR
+        O["1. Orchestrator"] --> D["2. Designer"] --> RTL["Controller: Trusted RTL"]
+      end
+      subgraph BOT[" "]
+        direction RL
+        T["3. Tester"] --> E["Icarus + Yosys"] --> S["Controller: Select"] --> B["4. Benchmarker"]
+      end
+      RTL --> T
+    end
+
+    GATE -->|"Continue"| O
     B --> GATE
-    GATE -->|"Pause / Stop / Done"| F["Finalize Segment: RTL + Usage + Digest"]
 
     classDef agent fill:#dbeafe,stroke:#0284c7,stroke-width:2px,color:#0f172a
     classDef tool fill:#f1f5f9,stroke:#475569,stroke-width:2px,color:#0f172a
     classDef gate fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#0f172a
     class O,D,T,B agent
-    class UI,BASE,RTL,E,S,F tool
+    class UI,RTL,E,S,F tool
     class GATE gate
+    style TOP fill:transparent,stroke:transparent
+    style BOT fill:transparent,stroke:transparent
+    style LOOP fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px
             </pre>
           </div>
+          <p class="footnote">
+            Blue: bounded-context LLM roles · Gray: deterministic controller &amp; hardware tools · Amber: budget &amp; stopping gate
+          </p>
         </section>
 
         <section>

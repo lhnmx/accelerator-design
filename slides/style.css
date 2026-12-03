@@ -120,6 +120,7 @@
 .pill-row {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5em;
   margin-top: 1.1em;
 }
@@ -242,7 +243,7 @@
 
 .mermaid-wrap svg {
   width: 100% !important;
-  max-height: 465px !important;
+  max-height: 500px !important;
   height: auto !important;
 }
 

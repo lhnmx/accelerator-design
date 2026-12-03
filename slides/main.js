@@ -29,6 +29,8 @@ mermaid.initialize({
 
 const deck = new Reveal({
   hash: true,
+  controls: false,
+  progress: false,
   slideNumber: 'c/t',
   width: 1200,
   height: 700,
