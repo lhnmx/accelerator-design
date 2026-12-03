@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Accelerator Design Lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+
+        <section>
+          <h1>Accelerator Design Lab</h1>
+          <p class="subtitle">
+            LLM-Assisted Hardware Design &amp; Deterministic Evaluation Pipeline
+          </p>
+          <div class="pill-row">
+            <span class="pill">Signed Integer Dot-Product</span>
+            <span class="pill">Icarus Verilog + Yosys</span>
+            <span class="pill">4-Agent vs. Sweep</span>
+            <span class="pill">Budget &amp; Held-Out Integrity</span>
+          </div>
+          <p class="footnote" style="margin-top: 2.2em;">
+            Navigate with Arrow keys / Space · Press <code>Esc</code> for overview · Press <code>S</code> for speaker notes
+          </p>
+        </section>
+
+        <section>
+          <h2>Problem &amp; Design Space</h2>
+          <p style="text-align:left;">
+            Synthesize and verify a <strong>signed integer dot-product accelerator</strong> for vector lengths
+            <code>N &isin; {16, 32, 64}</code>.
+          </p>
+          <div class="grid-2" style="margin-top: 0.7em;">
+            <div class="card">
+              <h3>Fixed Hardware Contract</h3>
+              <ul>
+                <li>Handshake protocol: <code>start</code>, <code>busy</code>, <code>done</code></li>
+                <li>Exact signed arithmetic verification</li>
+                <li>Resource ceiling: <code>&le; 4&times;</code> baseline generic cells</li>
+                <li>Baseline latency: <code>N</code> clock cycles</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Searchable RTL Parameters</h3>
+              <ul>
+                <li><code>lanes</code> — parallel MAC lanes</li>
+                <li><code>topology</code> — accumulation structure</li>
+                <li><code>pipelined</code> — pipeline staging</li>
+                <li><code>storage_mode</code> — operand buffering</li>
+                <li><code>adder_type</code> — adder implementation</li>
+              </ul>
+            </div>
+          </div>
+          <div class="callout">
+            <strong>Core boundary:</strong> Agents propose architectures and supplemental tests;
+            <strong>deterministic code</strong> owns RTL generation, measurements, feasibility, and selection.
+          </div>
+        </section>
+
+        <section>
+          <h2>Implemented Architecture</h2>
+          <p style="text-align:left; margin-bottom: 0.45em;">
+            Four-agent recurring loop with separate bounded role contexts, governed by a deterministic controller:
+          </p>
+          <div class="mermaid-wrap">
+            <pre class="mermaid">
+flowchart TB
+    UI["Dashboard / CLI"] --> BASE["Validate Baseline / Incumbent"]
+    BASE --> GATE{"Budget &amp; Stop Checks"}
+    GATE -->|"Continue"| O["1. Orchestrator: Explore or Repair"]
+    O --> D["2. Designer: Pick RTL Params"]
+    D --> RTL["Controller: Trusted RTL + Hash Dedup"]
+    RTL --> T["3. Tester: Supplemental Vectors"]
+    T --> E["Icarus + Yosys: Simulate &amp; Synthesize"]
+    E --> S["Controller: Validate &amp; Update Incumbent"]
+    S --> B["4. Benchmarker: Interpret Metrics"]
+    B --> GATE
+    GATE -->|"Pause / Stop / Done"| F["Finalize Segment: RTL + Usage + Digest"]
+
+    classDef agent fill:#dbeafe,stroke:#0284c7,stroke-width:2px,color:#0f172a
+    classDef tool fill:#f1f5f9,stroke:#475569,stroke-width:2px,color:#0f172a
+    classDef gate fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#0f172a
+    class O,D,T,B agent
+    class UI,BASE,RTL,E,S,F tool
+    class GATE gate
+            </pre>
+          </div>
+        </section>
+
+        <section>
+          <h2>Trusted RTL &amp; Evaluation Pipeline</h2>
+          <div class="grid-3" style="margin-top: 0.7em;">
+            <div class="card">
+              <h3>1. Trusted Templates</h3>
+              <ul>
+                <li>Agents never emit raw unverified Verilog</li>
+                <li>Controller renders parameterized templates (<code>baselines/templates.py</code>)</li>
+                <li>Duplicate RTL hashes skip simulation &amp; Benchmarker</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>2. Hardware Tools</h3>
+              <ul>
+                <li><strong>Icarus Verilog:</strong> checks arithmetic, protocol edges, and cycle latency</li>
+                <li><strong>Yosys (<code>ltp -noff</code>):</strong> measures generic cell count and logic depth</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>3. Selection Integrity</h3>
+              <ul>
+                <li>Fixed acceptance suite always enforced</li>
+                <li>Tester can add up to 8 directed vector pairs</li>
+                <li><strong>Independent held-out suite</strong> runs after selection freeze</li>
+              </ul>
+            </div>
+          </div>
+          <p class="footnote">
+            Note: Reported cycle counts and Yosys logic depth are comparison proxies, not physical silicon timing or area.
+          </p>
+        </section>
+
+        <section>
+          <h2>Implementation: Deterministic Rules &amp; Agent Design</h2>
+          <div class="grid-2" style="margin-top: 0.35em;">
+            <div>
+              <div class="code-label">src/accelerator_design/core/controller.py</div>
+              <pre><code class="language-python">def candidate_feasible(result, resource_cap, *,
+                       target_area=None, target_latency=None,
+                       goal="min-latency"):
+    """Use the same constraints for selection &amp; reports."""
+    if not result or result.get("status") != "pass" or resource_cap is None:
+        return False
+    area = min(resource_cap, target_area) if target_area is not None else resource_cap
+    return (
+        result["resources"] &lt;= area
+        and (target_latency is None or result["latency"] &lt;= target_latency)
+        and (goal != "min-delay" or result.get("effective_delay") is not None)
+    )</code></pre>
+              <p class="footnote" style="margin-top:0.35em;">
+                <strong>Controller authority:</strong> enforces resource caps, wall-time guards, and stagnation/exhaustion stopping rules.
+              </p>
+            </div>
+            <div>
+              <div class="code-label">src/accelerator_design/agents/methods.py</div>
+              <pre><code class="language-python">def ask(self, role, instruction, payload, *, output_role=None):
+    key = "single" if self.single else role
+    history = self.contexts.setdefault(key, [])
+    # Bounded per-role history + strict JSON schema
+    if self.response_format == "json_schema":
+        options["response_schema"] = role_schema(
+            output_role or role, self.length,
+            action_options=payload.get("action_options"),
+            architecture_count=payload.get("architecture_choice_count"),
+        )
+    answer = self.service.complete(key, messages, ...)
+    history.extend([...])
+    del history[:-self.history_messages]</code></pre>
+              <p class="footnote" style="margin-top:0.35em;">
+                <strong>Agent isolation:</strong> 4-agent mode isolates each role's history and constrains replies to valid indices &amp; actions.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Three Search Methods Compared</h2>
+          <table style="margin-top: 0.5em;">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Context Model</th>
+                <th>API Cost</th>
+                <th>How It Explores</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Parameter Sweep</strong></td>
+                <td>None (deterministic)</td>
+                <td class="badge-pass">$0</td>
+                <td>Enumerates valid template configurations</td>
+              </tr>
+              <tr>
+                <td><strong>Single-Agent</strong></td>
+                <td>1 shared history</td>
+                <td>Paid (<code>gpt-4o</code>)</td>
+                <td>Sequential role prompts in one shared context</td>
+              </tr>
+              <tr>
+                <td><strong>Four-Agent</strong></td>
+                <td>4 separate histories</td>
+                <td>Paid (<code>gpt-4o</code>)</td>
+                <td>Dedicated Orchestrator, Designer, Tester, Benchmarker</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="grid-2" style="margin-top: 0.85em;">
+            <div class="card">
+              <h3>Hard Budget Enforcement</h3>
+              <p>Tokens, estimated dollars, wall-time, and hardware-call limits are checked and journaled before each request.</p>
+            </div>
+            <div class="card">
+              <h3>Pause / Continue / Stop</h3>
+              <p><strong>Pause</strong> saves a finalized segment with an integrity digest; <strong>Continue</strong> resumes from the incumbent.</p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Results: Min-Cycle Comparison (45 Runs)</h2>
+          <p class="footnote" style="margin-top:0; margin-bottom:0.5em;">
+            3 methods &times; 3 lengths (N=16, 32, 64) &times; 5 repetitions · Cap: 10 attempts · Tiebreak: fewer generic cells
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>N</th>
+                <th>Method</th>
+                <th class="num">Held-Out Pass</th>
+                <th class="num">Cycles (med [min, max])</th>
+                <th class="num">Median API Est.</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>16</td><td>Sweep</td><td class="num badge-pass">5/5</td><td class="num">2 [2, 3]</td><td class="num">$0.0000</td></tr>
+              <tr><td>16</td><td>Single-agent</td><td class="num badge-pass">5/5</td><td class="num">2 [2, 3]</td><td class="num">$0.3335</td></tr>
+              <tr><td>16</td><td>Four-agent</td><td class="num badge-pass">5/5</td><td class="num">2 [2, 8]</td><td class="num">$0.2859</td></tr>
+              <tr><td>32</td><td>Sweep</td><td class="num badge-pass">5/5</td><td class="num">3 [2, 5]</td><td class="num">$0.0000</td></tr>
+              <tr><td>32</td><td>Single-agent</td><td class="num badge-pass">5/5</td><td class="num">3 [3, 3]</td><td class="num">$0.4129</td></tr>
+              <tr><td>32</td><td>Four-agent</td><td class="num badge-pass">5/5</td><td class="num">4 [3, 5]</td><td class="num">$0.3498</td></tr>
+              <tr><td>64</td><td>Sweep</td><td class="num badge-pass">5/5</td><td class="num">5 [4, 8]</td><td class="num">$0.0000</td></tr>
+              <tr><td>64</td><td>Single-agent</td><td class="num badge-pass">5/5</td><td class="num">5 [5, 5]</td><td class="num">$0.4234</td></tr>
+              <tr><td>64</td><td>Four-agent</td><td class="num badge-pass">5/5</td><td class="num">5 [5, 5]</td><td class="num">$0.4237</td></tr>
+            </tbody>
+          </table>
+          <p class="footnote">
+            45/45 selected designs passed held-out simulation. Four-agent tied the sweep at N=16 and N=64, and trailed at N=32.
+          </p>
+        </section>
+
+        <section>
+          <h2>Results: Multi-Objective Comparison (27 Runs, N=16)</h2>
+          <p class="footnote" style="margin-top:0; margin-bottom:0.5em;">
+            3 objectives &times; 3 methods &times; 3 repetitions · Lower goal value is better
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Objective</th>
+                <th>Method</th>
+                <th class="num">Valid</th>
+                <th class="num">Goal Value (med [min, max])</th>
+                <th class="num">Median API Est.</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Cells, cycles &le; 4</td><td>Sweep</td><td class="num badge-pass">3/3</td><td class="num">3,812 [3,812, 3,960]</td><td class="num">$0.0000</td></tr>
+              <tr><td>Cells, cycles &le; 4</td><td>Single-agent</td><td class="num badge-warn">2/3</td><td class="num">3,396 [3,396, 3,396]</td><td class="num">$0.4140</td></tr>
+              <tr><td>Cells, cycles &le; 4</td><td>Four-agent</td><td class="num badge-pass">3/3</td><td class="num">3,812 [3,812, 3,847]</td><td class="num">$0.3704</td></tr>
+              <tr><td>Cycles &times; depth</td><td>Sweep</td><td class="num badge-pass">3/3</td><td class="num">124 [124, 148]</td><td class="num">$0.0000</td></tr>
+              <tr><td>Cycles &times; depth</td><td>Single-agent</td><td class="num badge-pass">3/3</td><td class="num">165 [140, 165]</td><td class="num">$0.3632</td></tr>
+              <tr><td>Cycles &times; depth</td><td>Four-agent</td><td class="num badge-pass">3/3</td><td class="num">180 [144, 384]</td><td class="num">$0.3048</td></tr>
+              <tr><td>Cycles &times; cells</td><td>Sweep</td><td class="num badge-pass">3/3</td><td class="num">13,024 [12,668, 17,289]</td><td class="num">$0.0000</td></tr>
+              <tr><td>Cycles &times; cells</td><td>Single-agent</td><td class="num badge-pass">3/3</td><td class="num">16,695 [15,388, 16,905]</td><td class="num">$0.3069</td></tr>
+              <tr><td>Cycles &times; cells</td><td>Four-agent</td><td class="num badge-pass">3/3</td><td class="num">19,976 [11,420, 19,976]</td><td class="num">$0.2871</td></tr>
+            </tbody>
+          </table>
+          <p class="footnote">
+            26/27 valid selections. One single-agent run failed after 3 invalid repair-parent hashes and retained its infeasible baseline.
+          </p>
+        </section>
+
+        <section>
+          <h2>Live Dashboard &amp; Developer Workflow</h2>
+          <div class="grid-2" style="margin-top: 0.6em;">
+            <div class="card">
+              <h3>Web Dashboard (<code>dashboard/server.py</code>)</h3>
+              <ul>
+                <li>Run <strong>Sweep</strong>, <strong>Single-Agent</strong>, or <strong>4-Agent AI</strong> at <code>http://127.0.0.1:8080</code></li>
+                <li>Live attempt stream, budget tracking, Pause / Continue / Stop</li>
+                <li><strong>Compare methods</strong> view for frozen experiment reports</li>
+              </ul>
+            </div>
+            <div>
+              <pre><code class="language-bash"># Launch live dashboard
+uv run python dashboard/server.py
+
+# Baseline simulation + Surfer waveform
+uv run python scripts/simulate.py --view
+
+# Unit, offline, dashboard &amp; hardware tests
+uv run pytest tests/unit tests/offline
+node --test tests/dashboard/*.test.cjs
+uv run pytest tests/integration</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Key Takeaways &amp; Improvements</h2>
+          <div class="grid-3" style="margin-top: 0.8em;">
+            <div class="card">
+              <h3>Reliability First</h3>
+              <p>Deterministic controller, trusted templates, and held-out verification prevented silent correctness or accounting errors across 72+ runs.</p>
+            </div>
+            <div class="card">
+              <h3>Sweep vs. Agents</h3>
+              <p>In a finite, well-structured template space, the $0 deterministic sweep matched or beat LLM agents on median latency and cell proxies.</p>
+            </div>
+            <div class="card">
+              <h3>Post-Study Hardening</h3>
+              <p>Follow-up validations added cycle-feasible lane guidance and indexed untested-design selection to curb duplicate/infeasible proposals.</p>
+            </div>
+          </div>
+          <div class="callout" style="text-align:center; margin-top: 1.4em;">
+            <strong>Questions &amp; Live Demo</strong>
+          </div>
+        </section>
+
+      </div>
+    </div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

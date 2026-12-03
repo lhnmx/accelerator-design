@@ -13,3 +13,8 @@ wheels/
 .env
 *.env.local
 
+# Node / Slidev
+node_modules/
+slides/.slidev/
+
+
