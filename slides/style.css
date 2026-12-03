@@ -84,6 +84,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #ffffff;
+  text-align: left;
 }
 
 .reveal pre code {
@@ -95,6 +96,7 @@
   border-radius: 10px;
   max-height: 460px;
   overflow-x: hidden;
+  text-align: left;
 }
 
 /* Light-mode syntax highlighting */
