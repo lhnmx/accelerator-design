@@ -134,43 +134,54 @@ flowchart LR
         </section>
 
         <section>
-          <h2>Implementation: Deterministic Rules &amp; Agent Design</h2>
+          <h2>Deterministic Rules &amp; Agent Design</h2>
           <div class="grid-2" style="margin-top: 0.35em;">
             <div>
-              <div class="code-label">src/accelerator_design/core/controller.py</div>
-              <pre><code class="language-python">def candidate_feasible(result, resource_cap, *,
-                       target_area=None, target_latency=None,
-                       goal="min-latency"):
-    """Use the same constraints for selection &amp; reports."""
-    if not result or result.get("status") != "pass" or resource_cap is None:
+              <div class="code-label">core/controller.py</div>
+              <pre><code class="language-python">def candidate_feasible(
+    result, resource_cap, *,
+    target_area=None,
+    target_latency=None,
+    goal="min-latency",
+):
+    if (not result
+            or result.get("status") != "pass"
+            or resource_cap is None):
         return False
-    area = min(resource_cap, target_area) if target_area is not None else resource_cap
+    area = (min(resource_cap, target_area)
+            if target_area is not None
+            else resource_cap)
     return (
         result["resources"] &lt;= area
-        and (target_latency is None or result["latency"] &lt;= target_latency)
-        and (goal != "min-delay" or result.get("effective_delay") is not None)
+        and (target_latency is None
+             or result["latency"] &lt;= target_latency)
+        and (goal != "min-delay"
+             or result.get("effective_delay") is not None)
     )</code></pre>
               <p class="footnote" style="margin-top:0.35em;">
-                <strong>Controller authority:</strong> enforces resource caps, wall-time guards, and stagnation/exhaustion stopping rules.
+                <strong>Controller authority:</strong> enforces caps, wall-time guards, and stopping rules.
               </p>
             </div>
             <div>
-              <div class="code-label">src/accelerator_design/agents/methods.py</div>
-              <pre><code class="language-python">def ask(self, role, instruction, payload, *, output_role=None):
+              <div class="code-label">agents/methods.py</div>
+              <pre><code class="language-python">def ask(self, role, instruction, payload,
+        *, output_role=None):
     key = "single" if self.single else role
     history = self.contexts.setdefault(key, [])
-    # Bounded per-role history + strict JSON schema
     if self.response_format == "json_schema":
         options["response_schema"] = role_schema(
-            output_role or role, self.length,
+            output_role or role,
+            self.length,
             action_options=payload.get("action_options"),
-            architecture_count=payload.get("architecture_choice_count"),
+            architecture_count=payload.get(
+                "architecture_choice_count"
+            ),
         )
     answer = self.service.complete(key, messages, ...)
     history.extend([...])
     del history[:-self.history_messages]</code></pre>
               <p class="footnote" style="margin-top:0.35em;">
-                <strong>Agent isolation:</strong> 4-agent mode isolates each role's history and constrains replies to valid indices &amp; actions.
+                <strong>Agent isolation:</strong> isolates per-role history and constrains replies to valid indices.
               </p>
             </div>
           </div>

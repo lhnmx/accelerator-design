@@ -89,11 +89,12 @@
 .reveal pre code {
   background: #ffffff;
   color: #0f172a;
-  padding: 0.85em 1em;
-  font-size: 0.56em;
-  line-height: 1.42;
+  padding: 0.75em 0.9em;
+  font-size: 0.52em;
+  line-height: 1.38;
   border-radius: 10px;
   max-height: 460px;
+  overflow-x: hidden;
 }
 
 /* Light-mode syntax highlighting */
