@@ -24,6 +24,10 @@
   color: var(--text);
 }
 
+.reveal .slides section.title-slide {
+  padding-top: 140px;
+}
+
 .reveal h1,
 .reveal h2,
 .reveal h3 {
@@ -263,8 +267,13 @@
 
 .mermaid-wrap svg {
   width: 100% !important;
-  max-height: 500px !important;
+  max-width: 100% !important;
+  max-height: 510px !important;
   height: auto !important;
+}
+
+.mermaid-wrap.compact svg {
+  max-height: 365px !important;
 }
 
 .reveal .controls,

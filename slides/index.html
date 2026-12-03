@@ -65,42 +65,51 @@
         </section>
 
         <section>
-          <h2>Implemented Architecture</h2>
-          <div class="mermaid-wrap">
+          <h2>How It Works: The 4-Agent Loop</h2>
+          <div class="mermaid-wrap" style="padding: 0.9em 0.9em; min-height: 335px;">
             <pre class="mermaid">
 flowchart LR
-    UI["Dashboard / CLI"] --> GATE{"Budget &amp; Stop"}
-    GATE -->|"Done"| F["Finalize Segment"]
-
-    subgraph LOOP["Recurring 4-Agent Loop"]
-      direction TB
-      subgraph TOP[" "]
-        direction LR
-        O["1. Orchestrator"] --> D["2. Designer"] --> RTL["Controller: Trusted RTL"]
-      end
-      subgraph BOT[" "]
-        direction RL
-        T["3. Tester"] --> E["Icarus + Yosys"] --> S["Controller: Select"] --> B["4. Benchmarker"]
-      end
-      RTL --> T
+    subgraph TOP[" "]
+      direction LR
+      O["1. Orchestrator"] --> D["2. Designer"] --> RTL["Safe Build"] --> T["3. Tester"]
     end
-
-    GATE -->|"Continue"| O
-    B --> GATE
+    subgraph BOT[" "]
+      direction RL
+      E["Verify &amp; Measure"] --> B["4. Benchmarker"] -->|"Done"| F["Best Design"]
+    end
+    T --> E
+    B -->|"Next round"| O
 
     classDef agent fill:#dbeafe,stroke:#0284c7,stroke-width:2px,color:#0f172a
     classDef tool fill:#f1f5f9,stroke:#475569,stroke-width:2px,color:#0f172a
-    classDef gate fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#0f172a
+    classDef done fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#0f172a
     class O,D,T,B agent
-    class UI,RTL,E,S,F tool
-    class GATE gate
+    class RTL,E tool
+    class F done
     style TOP fill:transparent,stroke:transparent
     style BOT fill:transparent,stroke:transparent
-    style LOOP fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px
             </pre>
           </div>
-          <p class="footnote">
-            Blue: bounded-context LLM roles · Gray: deterministic controller &amp; hardware tools · Amber: budget &amp; stopping gate
+          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.65em; margin-top: 0.55em;">
+            <div class="card" style="padding: 0.5em 0.65em;">
+              <h3 style="font-size: 0.74em; margin-bottom: 0.18em;">1. Orchestrator</h3>
+              <p style="font-size: 0.58em; line-height: 1.35; margin: 0;">Decides the next move (explore, refine, or stop) within budget.</p>
+            </div>
+            <div class="card" style="padding: 0.5em 0.65em;">
+              <h3 style="font-size: 0.74em; margin-bottom: 0.18em;">2. Designer</h3>
+              <p style="font-size: 0.58em; line-height: 1.35; margin: 0;">Picks the 5 hardware knobs to balance speed and chip size.</p>
+            </div>
+            <div class="card" style="padding: 0.5em 0.65em;">
+              <h3 style="font-size: 0.74em; margin-bottom: 0.18em;">3. Tester</h3>
+              <p style="font-size: 0.58em; line-height: 1.35; margin: 0;">Generates tricky edge-case inputs to try to break the design.</p>
+            </div>
+            <div class="card" style="padding: 0.5em 0.65em;">
+              <h3 style="font-size: 0.74em; margin-bottom: 0.18em;">4. Benchmarker</h3>
+              <p style="font-size: 0.58em; line-height: 1.35; margin: 0;">Reads speed &amp; size results and summarizes lessons for next round.</p>
+            </div>
+          </div>
+          <p class="footnote" style="margin-top: 0.3em; font-size: 0.42em; font-style: italic; color: #94a3b8;">
+            Blue: AI agent roles &middot; Gray: deterministic hardware build &amp; verification &middot; Green: final verified design
           </p>
         </section>
 

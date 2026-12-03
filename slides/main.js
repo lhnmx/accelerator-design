@@ -9,10 +9,11 @@ mermaid.initialize({
   startOnLoad: false,
   theme: 'base',
   flowchart: {
+    useMaxWidth: false,
     curve: 'basis',
-    nodeSpacing: 36,
+    nodeSpacing: 280,
     rankSpacing: 44,
-    padding: 16,
+    padding: 18,
   },
   themeVariables: {
     fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
@@ -35,6 +36,7 @@ const deck = new Reveal({
   width: 1200,
   height: 700,
   margin: 0.06,
+  center: false,
   transition: 'slide',
   plugins: [Highlight, Notes],
 });
