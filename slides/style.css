@@ -150,7 +150,16 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1em;
-  align-items: start;
+  align-items: stretch;
+}
+
+.code-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.code-col pre {
+  flex: 1;
 }
 
 .grid-3 {

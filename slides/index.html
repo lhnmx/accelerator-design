@@ -136,7 +136,7 @@ flowchart LR
         <section>
           <h2>Deterministic Rules &amp; Agent Design</h2>
           <div class="grid-2" style="margin-top: 0.35em;">
-            <div>
+            <div class="code-col">
               <div class="code-label">core/controller.py</div>
               <pre><code class="language-python">def candidate_feasible(
     result, resource_cap, *,
@@ -158,11 +158,11 @@ flowchart LR
         and (goal != "min-delay"
              or result.get("effective_delay") is not None)
     )</code></pre>
-              <p class="footnote" style="margin-top:0.35em;">
+              <p class="footnote" style="margin-top:0.4em;">
                 <strong>Controller authority:</strong> enforces caps, wall-time guards, and stopping rules.
               </p>
             </div>
-            <div>
+            <div class="code-col">
               <div class="code-label">agents/methods.py</div>
               <pre><code class="language-python">def ask(self, role, instruction, payload,
         *, output_role=None):
