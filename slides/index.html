@@ -114,34 +114,38 @@ flowchart LR
         </section>
 
         <section>
-          <h2>Trusted RTL &amp; Evaluation Pipeline</h2>
-          <div class="grid-3" style="margin-top: 0.7em;">
-            <div class="card">
-              <h3>1. Trusted Templates</h3>
-              <ul>
-                <li>Agents never emit raw unverified Verilog</li>
-                <li>Controller renders parameterized templates (<code>baselines/templates.py</code>)</li>
-                <li>Duplicate RTL hashes skip simulation &amp; Benchmarker</li>
-              </ul>
-            </div>
-            <div class="card">
-              <h3>2. Hardware Tools</h3>
-              <ul>
-                <li><strong>Icarus Verilog:</strong> checks arithmetic, protocol edges, and cycle latency</li>
-                <li><strong>Yosys (<code>ltp -noff</code>):</strong> measures generic cell count and logic depth</li>
-              </ul>
-            </div>
-            <div class="card">
-              <h3>3. Selection Integrity</h3>
-              <ul>
-                <li>Fixed acceptance suite always enforced</li>
-                <li>Tester can add up to 8 directed vector pairs</li>
-                <li><strong>Independent held-out suite</strong> runs after selection freeze</li>
-              </ul>
-            </div>
-          </div>
-          <p class="footnote">
-            Note: Reported cycle counts and Yosys logic depth are comparison proxies, not physical silicon timing or area.
+          <h2>Guardrails</h2>
+          <p style="font-size: 0.78em; color: var(--muted); margin: -0.15em 0 1.1em 0; text-align: left; line-height: 1.5;">
+            Automated checks that stop AI agents from writing broken chip code, guessing performance, or gaming tests.
+          </p>
+          <table style="font-size: 0.76em; line-height: 1.55;">
+            <thead>
+              <tr>
+                <th style="width: 22%; padding: 0.75em 1.05em;">Risk</th>
+                <th style="width: 24%; padding: 0.75em 1.05em;">Guardrail</th>
+                <th style="padding: 0.75em 1.05em;">How It Works</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding: 0.95em 1.05em;"><strong>Broken chip code</strong></td>
+                <td style="padding: 0.95em 1.05em;">Safe building blocks</td>
+                <td style="padding: 0.95em 1.05em;">Agents only pick high-level knobs—never write raw Verilog. The system fills pre-verified circuit templates (RTL) and skips duplicate hashes.</td>
+              </tr>
+              <tr>
+                <td style="padding: 0.95em 1.05em;"><strong>Guessed metrics</strong></td>
+                <td style="padding: 0.95em 1.05em;">Real hardware tools</td>
+                <td style="padding: 0.95em 1.05em;"><strong>Circuit simulator (Icarus Verilog)</strong> verifies math &amp; clock cycles; <strong>logic analyzer (Yosys)</strong> measures gate count &amp; logic depth.</td>
+              </tr>
+              <tr>
+                <td style="padding: 0.95em 1.05em;"><strong>Gaming the tests</strong></td>
+                <td style="padding: 0.95em 1.05em;">Strict grading</td>
+                <td style="padding: 0.95em 1.05em;">Fixed baseline tests always run; the AI Tester can only add &le; 8 edge cases; a <strong>hidden held-out suite</strong> grades the final winner.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="footnote" style="margin-top: 1.15em;">
+            Note: Reported cycle counts and logic depth are relative proxies for comparing designs, not final physical chip measurements.
           </p>
         </section>
 
@@ -150,46 +154,38 @@ flowchart LR
           <div class="grid-2" style="margin-top: 0.35em;">
             <div class="code-col">
               <div class="code-label">core/controller.py</div>
-              <pre><code class="language-python">def candidate_feasible(
-    result, resource_cap, *,
-    target_area=None,
-    target_latency=None,
-    goal="min-latency",
-):
-    if (not result
-            or result.get("status") != "pass"
-            or resource_cap is None):
+              <pre><code class="language-python">def candidate_feasible(result, resource_cap, *,
+                       target_area=None, target_latency=None, ...):
+    # 1. Must pass simulation &amp; held-out checks
+    if not result or result.get("status") != "pass":
         return False
-    area = (min(resource_cap, target_area)
-            if target_area is not None
-            else resource_cap)
-    return (
-        result["resources"] &lt;= area
-        and (target_latency is None
-             or result["latency"] &lt;= target_latency)
-        and (goal != "min-delay"
-             or result.get("effective_delay") is not None)
-    )</code></pre>
+
+    # 2. Must fit within chip area (cell) cap
+    area = min(resource_cap, target_area) if target_area else resource_cap
+    if result["resources"] &gt; area:
+        return False
+
+    # 3. Must meet optional latency target
+    return target_latency is None or result["latency"] &lt;= target_latency</code></pre>
               <p class="footnote" style="margin-top:0.4em;">
                 <strong>Controller authority:</strong> enforces caps, wall-time guards, and stopping rules.
               </p>
             </div>
             <div class="code-col">
               <div class="code-label">agents/methods.py</div>
-              <pre><code class="language-python">def ask(self, role, instruction, payload,
-        *, output_role=None):
+              <pre><code class="language-python">def ask(self, role, instruction, payload, *, output_role=None):
+    # Separate memory per role (or 1 shared in single-agent)
     key = "single" if self.single else role
     history = self.contexts.setdefault(key, [])
+
+    # Force structured JSON reply with valid choice indices
     if self.response_format == "json_schema":
         options["response_schema"] = role_schema(
-            output_role or role,
-            self.length,
-            action_options=payload.get("action_options"),
-            architecture_count=payload.get(
-                "architecture_choice_count"
-            ),
+            output_role or role, self.length, ...
         )
+
     answer = self.service.complete(key, messages, ...)
+    # Keep only a sliding window of recent turns
     history.extend([...])
     del history[:-self.history_messages]</code></pre>
               <p class="footnote" style="margin-top:0.35em;">
