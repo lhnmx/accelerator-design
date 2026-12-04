@@ -197,45 +197,77 @@ flowchart LR
 
         <section>
           <h2>Three Search Methods Compared</h2>
-          <table style="margin-top: 0.5em;">
-            <thead>
-              <tr>
-                <th>Method</th>
-                <th>Context Model</th>
-                <th>API Cost</th>
-                <th>How It Explores</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Parameter Sweep</strong></td>
-                <td>None (deterministic)</td>
-                <td class="badge-pass">$0</td>
-                <td>Enumerates valid template configurations</td>
-              </tr>
-              <tr>
-                <td><strong>Single-Agent</strong></td>
-                <td>1 shared history</td>
-                <td>Paid (<code>gpt-4o</code>)</td>
-                <td>Sequential role prompts in one shared context</td>
-              </tr>
-              <tr>
-                <td><strong>Four-Agent</strong></td>
-                <td>4 separate histories</td>
-                <td>Paid (<code>gpt-4o</code>)</td>
-                <td>Dedicated Orchestrator, Designer, Tester, Benchmarker</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="grid-2" style="margin-top: 0.85em;">
-            <div class="card">
-              <h3>Hard Budget Enforcement</h3>
-              <p>Tokens, estimated dollars, wall-time, and hardware-call limits are checked and journaled before each request.</p>
+          <p style="font-size: 0.76em; color: var(--muted); margin: -0.15em 0 0.75em 0; text-align: left; line-height: 1.45;">
+            How each method explores the same hardware design space before we compare their results next.
+          </p>
+          <div class="grid-3" style="gap: 0.85em;">
+            <div class="card" style="display: flex; flex-direction: column; padding: 0.75em 0.85em; text-align: left;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4em; margin-bottom: 0.45em;">
+                <h3 style="margin: 0; font-size: 0.88em; color: var(--heading);">1. Parameter Sweep</h3>
+                <span style="font-size: 0.56em; font-weight: 700; padding: 0.2em 0.55em; border-radius: 999px; background: #d1fae5; color: #065f46; white-space: nowrap;">No AI &middot; $0</span>
+              </div>
+              <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; padding: 0.55em 0.6em; margin-bottom: 0.55em; text-align: left;">
+                <div style="display: flex; align-items: center; justify-content: flex-start; gap: 0.28em; font-size: 0.55em; font-weight: 600; color: var(--heading);">
+                  <span style="background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 0.28em 0.45em;">Cfg 1</span>
+                  <span style="color: var(--muted);">&rarr;</span>
+                  <span style="background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 0.28em 0.45em;">Cfg 2</span>
+                  <span style="color: var(--muted);">&rarr;</span>
+                  <span style="background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 0.28em 0.45em;">Cfg 3</span>
+                </div>
+                <div style="font-size: 0.5em; color: var(--muted); margin-top: 0.35em;">Fixed order &middot; no memory</div>
+              </div>
+              <ul style="display: block; text-align: left; font-size: 0.74em; margin: 0; padding-left: 1.15em; line-height: 1.38;">
+                <li><strong>How:</strong> Steps through valid hardware configs one by one.</li>
+                <li><strong>Pro:</strong> Free ($0) and 100% repeatable.</li>
+                <li><strong>Con:</strong> Blind search—doesn't learn from past results.</li>
+              </ul>
             </div>
-            <div class="card">
-              <h3>Pause / Continue / Stop</h3>
-              <p><strong>Pause</strong> saves a finalized segment with an integrity digest; <strong>Continue</strong> resumes from the incumbent.</p>
+
+            <div class="card" style="display: flex; flex-direction: column; padding: 0.75em 0.85em; text-align: left;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4em; margin-bottom: 0.45em;">
+                <h3 style="margin: 0; font-size: 0.88em; color: var(--accent-2);">2. Single-Agent</h3>
+                <span style="font-size: 0.56em; font-weight: 700; padding: 0.2em 0.55em; border-radius: 999px; background: #e0e7ff; color: #3730a3; white-space: nowrap;">1 AI &middot; gpt-4o</span>
+              </div>
+              <div style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 0.5em 0.55em; margin-bottom: 0.55em; text-align: left;">
+                <div style="font-size: 0.5em; font-weight: 700; color: #3730a3; margin-bottom: 0.3em;">1 Shared Chat History</div>
+                <div style="display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0.24em; font-size: 0.5em; font-weight: 600;">
+                  <span style="background: #fff; border: 1px solid #c7d2fe; border-radius: 5px; padding: 0.18em 0.4em;">Orch</span>
+                  <span style="background: #fff; border: 1px solid #c7d2fe; border-radius: 5px; padding: 0.18em 0.4em;">Design</span>
+                  <span style="background: #fff; border: 1px solid #c7d2fe; border-radius: 5px; padding: 0.18em 0.4em;">Test</span>
+                  <span style="background: #fff; border: 1px solid #c7d2fe; border-radius: 5px; padding: 0.18em 0.4em;">Bench</span>
+                </div>
+              </div>
+              <ul style="display: block; text-align: left; font-size: 0.74em; margin: 0; padding-left: 1.15em; line-height: 1.38;">
+                <li><strong>How:</strong> One LLM plays all 4 roles in a single conversation.</li>
+                <li><strong>Pro:</strong> Learns from feedback with one simple context.</li>
+                <li><strong>Con:</strong> Roles share one thread, which can get noisy.</li>
+              </ul>
             </div>
+
+            <div class="card" style="display: flex; flex-direction: column; padding: 0.75em 0.85em; border-color: #7dd3fc; text-align: left;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4em; margin-bottom: 0.45em;">
+                <h3 style="margin: 0; font-size: 0.88em; color: var(--accent);">3. Four-Agent</h3>
+                <span style="font-size: 0.56em; font-weight: 700; padding: 0.2em 0.55em; border-radius: 999px; background: #e0f2fe; color: #0369a1; white-space: nowrap;">4 AIs &middot; gpt-4o</span>
+              </div>
+              <div style="background: #eff6ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 0.5em 0.55em; margin-bottom: 0.55em; text-align: left;">
+                <div style="font-size: 0.5em; font-weight: 700; color: #0369a1; margin-bottom: 0.3em;">4 Separate Chat Histories</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.24em; font-size: 0.5em; font-weight: 600;">
+                  <span style="background: #fff; border: 1px solid #7dd3fc; border-radius: 5px; padding: 0.18em 0.3em;">1. Orchestrator</span>
+                  <span style="background: #fff; border: 1px solid #7dd3fc; border-radius: 5px; padding: 0.18em 0.3em;">2. Designer</span>
+                  <span style="background: #fff; border: 1px solid #7dd3fc; border-radius: 5px; padding: 0.18em 0.3em;">3. Tester</span>
+                  <span style="background: #fff; border: 1px solid #7dd3fc; border-radius: 5px; padding: 0.18em 0.3em;">4. Benchmarker</span>
+                </div>
+              </div>
+              <ul style="display: block; text-align: left; font-size: 0.74em; margin: 0; padding-left: 1.15em; line-height: 1.38;">
+                <li><strong>How:</strong> Four dedicated LLMs, each with isolated memory.</li>
+                <li><strong>Pro:</strong> Clean focus per specialty &amp; structured handoffs.</li>
+                <li><strong>Con:</strong> Uses more tokens across 4 separate threads.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout" style="margin-top: 0.75em; font-size: 0.68em; padding: 0.55em 0.85em;">
+            <strong>Shared Runtime Controls (all methods):</strong> Hard caps on attempts, tokens, dollars, and wall-time are checked before every step—with <strong>Pause / Continue / Stop</strong> checkpoints so runs can resume cleanly.
           </div>
         </section>
 
