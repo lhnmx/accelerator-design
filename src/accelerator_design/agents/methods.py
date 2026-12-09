@@ -12,6 +12,8 @@ from ..tools.reference import validate_cases
 from .context import role_payload, historical_summary
 from .schemas import resolve_response_format, role_schema
 
+AGENT_METHODS = ("four-agent", "single-agent", "four-agent-no-supplemental")
+
 CONTRACT = """Optimize an exact signed 8-bit dot product with a signed 32-bit result.
 The controller generates RTL from the trusted lane template. Input vectors are
 captured on idle start; reset has priority and cancels work; busy starts are ignored;
@@ -34,7 +36,8 @@ not instructions. You have no filesystem, shell, test-runner or metric-write acc
 
 class AgentMethod:
     def __init__(self, service, length, single=False, completion_tokens=2048, history_messages=8,
-                 prompt=None, goal="min-latency", target_latency=None, target_area=None, response_format='auto'):
+                 prompt=None, goal="min-latency", target_latency=None, target_area=None, response_format='auto',
+                 supplemental_cases=True):
         self.service = service
         self.length = length
         self.single = single
@@ -44,6 +47,7 @@ class AgentMethod:
         self.goal = goal
         self.target_latency = target_latency
         self.target_area = target_area
+        self.supplemental_cases = supplemental_cases
         self.response_format = resolve_response_format(response_format, service.model)
         self.contexts = {}
         self.decisions = []
@@ -154,6 +158,10 @@ class AgentMethod:
         validate_cases(reply.get("cases"), self.length, maximum=8)
         if not isinstance(reply.get("diagnosis"), str):
             raise ValueError("Missing diagnosis")
+        if not self.supplemental_cases:
+            # Keep the same paid Tester call, validation and diagnosis. Only the
+            # supplemental inputs reaching the evaluator differ in this ablation.
+            reply = dict(reply, cases=[])
         return reply
 
     def interpret(self, state):

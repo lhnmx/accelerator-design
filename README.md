@@ -1,5 +1,8 @@
 # Accelerator Design Lab
 
+See the [final-project submission index](final-project/README.md) for the final
+evaluation protocol, evidence, red-team report, demonstration and deliverable status.
+
 A local hardware design demo with a recurring four-agent loop, a single-agent
 baseline, and a deterministic parameter sweep. Agents choose trusted RTL
 architectures; Icarus checks exact arithmetic and protocol behavior, and Yosys

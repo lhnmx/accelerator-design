@@ -48,7 +48,7 @@ class DistinctSearchTests(unittest.TestCase):
                 self.assertEqual([r.role for r in tracker.records], ['single']*10 if single else expected)
 
     def test_agent_repeats_charge_attempts_but_skip_downstream_roles(self):
-        for method_name in ('single-agent', 'four-agent'):
+        for method_name in ('single-agent', 'four-agent', 'four-agent-no-supplemental'):
             with self.subTest(method=method_name), tempfile.TemporaryDirectory() as temp:
                 evaluator = FakeEvaluator()
                 method = SequenceMethod([2, 2, 1, 4])

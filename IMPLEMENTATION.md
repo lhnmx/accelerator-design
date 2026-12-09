@@ -288,7 +288,11 @@ Each run directory contains `run.json` and read-only candidate snapshots.
 The adjacent tools directory contains compiler/simulator/synthesis logs,
 testbenches, netlists and individual `result.json` records. Comparisons also save
 `plan.json`, `selection_manifest.json`, `heldout.json`, and `summary.json`.
-Do not commit generated cases, logs, netlists or raw model conversations.
+Routine build output stays ignored. The final-project submission is an explicit
+exception: publish reviewed, credential-free cases, logs, netlists and model
+transcripts in compressed evidence bundles under `final-project/eval/results/`.
+Keep original records and their hashes intact; portable path mappings belong in
+the bundle index, not in rewritten original records.
 
 The binaries are recorded by version, not installed or globally pinned by this
 project. Freeze a real environment and pilot configuration before collecting

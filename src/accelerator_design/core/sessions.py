@@ -9,6 +9,7 @@ from .records import digest
 from .llm import TokenRecord, TokenUsage
 from .provenance import implementation_identity, verify_implementation
 from ..tools.evaluator import evaluation_fingerprint
+from ..agents.methods import AGENT_METHODS
 
 
 def continuation_budget_issue(data):
@@ -16,7 +17,7 @@ def continuation_budget_issue(data):
         return 'Uncertain or overrun usage blocks continuation; inspect the accounting records'
     saved = data.get('cli_arguments') or {}
     remaining = saved.get('wall_seconds', math.inf) - data.get('wall_seconds', 0)
-    required = saved.get('model_timeout', 0) if data.get('config', {}).get('method') in ('four-agent', 'single-agent') else 0
+    required = saved.get('model_timeout', 0) if data.get('config', {}).get('method') in AGENT_METHODS else 0
     if remaining <= 0 or remaining < required:
         return 'Insufficient session wall time remains; start a new session'
     if (data.get('tool_calls') or 0) >= saved.get('tool_calls', math.inf):
