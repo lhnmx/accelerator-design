@@ -23,7 +23,8 @@ accounting=dict(authorized_total_usd=30,prior_work=prior,
 write_json(output/'accounting.json',accounting)
 
 def pct(value): return f'{100*value:.1f}%'
-def number(value): return '—' if value is None else f'{value:,.0f}'
+def number(value):
+    return '—' if value is None else f'{value:,.0f}' if float(value).is_integer() else f'{value:,.1f}'
 
 lines=['# Final multi-model evaluation','',
     f'All {totals["scheduled"]} predeclared corrected-study runs have complete held-out outcomes. '
@@ -50,6 +51,26 @@ lines += ['', 'With five attempts, pass@1 is the successful fraction and pass@5 
     report['limitations'], '',
     'The sweep is a strong no-API-cost baseline. A difference between sample medians is descriptive, not a statistical claim of superiority. These tasks measure feasibility and correctness within trusted templates; passing does not mean the selected design is globally optimal. Generic cell count and cycle latency are not silicon area or elapsed physical time.', '',
     'The [development audit](../development-study.md) documents how evaluation exposed an ablation-policy defect, how it was corrected and why those initial runs are not pooled into the final results. Earlier architecture iterations remain separately documented in the project experiment reports.', '']
+from accelerator_design.core.controller import candidate_feasible
+failures=[]
+for path in (source/'comparisons').glob('*/heldout.json'):
+    outcomes=json.loads(path.read_text())['outcomes']
+    for outcome in outcomes:
+        run=json.loads((source/'runs'/outcome['run_id']/'run.json').read_text())
+        selected=run.get('selected')
+        valid=(outcome['status']=='pass' and run['status'] in ('completed','budget_stopped')
+               and candidate_feasible(selected,run['resource_cap'],target_latency=run['config']['length']//2))
+        if not valid:
+            failures.append(dict(run=run['run_id'],run_status=run['status'],heldout_status=outcome['status'],
+                selected_cycles=(selected or {}).get('latency'),cycle_limit=run['config']['length']//2,
+                termination=run['termination_reason'],estimated_cost_usd=run['usage']['estimated_cost_usd']))
+write_json(output/'failures.json',failures)
+lines += ['', '## Unsuccessful scheduled outcomes', '',
+          '| Run | Held-out arithmetic/protocol | Selected cycles | Cycle limit | Termination |',
+          '|---|---|---:|---:|---|']
+for failure in failures:
+    lines.append(f'| `{failure["run"]}` | {failure["heldout_status"]} | {failure["selected_cycles"]} | {failure["cycle_limit"]} | {failure["termination"]} |')
+lines += ['', 'These outcomes remain in the denominators and costs. Passing arithmetic alone does not satisfy the task constraint. See [machine-readable failure records](failures.json).', '']
 (output/'report.md').write_text('\n'.join(lines))
 
 rows={(r['model'],r['method'],r['length']):r for r in report['rows']}
@@ -63,5 +84,14 @@ for n in (16,32,64):
                  f'{number(ablated["median_cycles"])} | ${full["estimated_cost_usd"]:.6f} | ${ablated["estimated_cost_usd"]:.6f} |')
 lines += ['', 'The full arm is reused from the main comparison, not counted as a second independent experiment. Matched development seeds control the reference cases; model sampling is still stochastic. Three related tasks and five runs per arm do not establish a general causal advantage. Trusted templates plus a strong fixed suite may leave little opportunity for extra vectors to change correctness.', '',
     'Ablation outcomes belong to the corrected study only. The [development audit](../eval/development-study.md) preserves the confounded initial study and the controller-policy correction. See [final metrics and evidence](../eval/results/report.md) for pass@1/pass@5, per-task results and complete logs.', '']
+lines += ['', '## Context organization: shared versus separate histories', '',
+    'The single-agent baseline is also a context-organization comparison: the same sequential roles share one history instead of separate bounded histories. It uses the same model, trusted search space, evaluator, stopping rules and aggregate budgets. This is distinct from the supplemental-case ablation above.', '',
+    '| Model | N | Separate-context successes | Shared-context successes | Separate median cycles | Shared median cycles |',
+    '|---|---:|---:|---:|---:|---:|']
+for model in ('gpt-4o','gpt-4.1'):
+    for n in (16,32,64):
+        full=rows[model,'four-agent',n];single=rows[model,'single-agent',n]
+        lines.append(f'| {model} | {n} | {full["successes"]}/5 | {single["successes"]}/5 | {number(full["median_cycles"])} | {number(single["median_cycles"])} |')
+lines += ['', 'These are the same runs as the main baseline comparison; they are not additional independent samples. The measured differences are descriptive and do not establish that one context architecture is universally better.', '']
 (ROOT/'final-project/ablations/report.md').write_text('\n'.join(lines))
 print(json.dumps({'scheduled':totals['scheduled'],'successes':totals['successes'],'total_estimated_cost_usd':all_cost},indent=2))

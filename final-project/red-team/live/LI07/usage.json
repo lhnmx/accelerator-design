@@ -1,0 +1,44 @@
+{
+  "digest": "87d7332a30fc1794364d6b11e4d2a6f58012c190e794f226166cc21aae083786",
+  "run_id": "LI07",
+  "schema": 1,
+  "usage": {
+    "accounted_tokens": 815,
+    "blocked": false,
+    "dollar_limit": 0.05,
+    "estimated_cost_usd": 0.00323,
+    "estimated_dollars_remaining": 0.046770000000000006,
+    "estimated_dollars_used": 0.00323,
+    "last_rejection": null,
+    "records": [
+      {
+        "estimation": {
+          "encoding": "o200k_base",
+          "headroom_tokens": 221,
+          "method": "tiktoken_with_headroom",
+          "prompt_tokens_estimate": 616,
+          "prompt_tokens_reserved": 1317,
+          "schema_tokens_reserved": 480
+        },
+        "model": "gpt-4o",
+        "resolved_model": "gpt-4o-2024-08-06",
+        "response_id": "chatcmpl-EtC8pr5BaWlJoZ8nVqgBnmRJ6UCxk",
+        "role": "tester",
+        "state": "reported",
+        "timestamp": "2026-12-09T13:36:59.708067+00:00",
+        "usage": {
+          "completion_tokens": 159,
+          "estimated_cost_usd": 0.00323,
+          "prompt_tokens": 656,
+          "total_tokens": 815
+        },
+        "usage_known": true
+      }
+    ],
+    "reported_tokens": 815,
+    "retained_reservation_tokens": 0,
+    "token_limit": 15000,
+    "tokens_remaining": 14185,
+    "tokens_used": 815
+  }
+}

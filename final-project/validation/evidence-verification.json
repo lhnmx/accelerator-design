@@ -1,0 +1,302 @@
+{
+  "verified": true,
+  "files": 5118,
+  "hardware_results_checked": 495,
+  "report": {
+    "schema": 1,
+    "plan_digest": "ad5f2b203cf49da3d760282de110d8bf2480dee8550bf12c5de487738db4cd9b",
+    "rows": [
+      {
+        "model": "gpt-4.1",
+        "method": "four-agent",
+        "length": 16,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 2,
+        "median_cells": 6480,
+        "estimated_cost_usd": 0.299434,
+        "tokens": 122507
+      },
+      {
+        "model": "gpt-4.1",
+        "method": "four-agent",
+        "length": 32,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 7268,
+        "estimated_cost_usd": 0.31858200000000003,
+        "tokens": 122628
+      },
+      {
+        "model": "gpt-4.1",
+        "method": "four-agent",
+        "length": 64,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 4,
+        "median_cells": 14115,
+        "estimated_cost_usd": 0.446202,
+        "tokens": 167175
+      },
+      {
+        "model": "gpt-4.1",
+        "method": "single-agent",
+        "length": 16,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 3,
+        "median_cells": 6509,
+        "estimated_cost_usd": 0.335792,
+        "tokens": 143014
+      },
+      {
+        "model": "gpt-4.1",
+        "method": "single-agent",
+        "length": 32,
+        "n": 5,
+        "successes": 4,
+        "pass_at_1": 0.8,
+        "pass_at_5": 1.0,
+        "median_cycles": 5.0,
+        "median_cells": 7268.0,
+        "estimated_cost_usd": 0.455056,
+        "tokens": 190367
+      },
+      {
+        "model": "gpt-4.1",
+        "method": "single-agent",
+        "length": 64,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 14208,
+        "estimated_cost_usd": 0.43505,
+        "tokens": 168727
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent",
+        "length": 16,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 3,
+        "median_cells": 6509,
+        "estimated_cost_usd": 0.31908250000000005,
+        "tokens": 102151
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent",
+        "length": 32,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 7268,
+        "estimated_cost_usd": 0.37180250000000004,
+        "tokens": 114572
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent",
+        "length": 64,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 14208,
+        "estimated_cost_usd": 0.39229,
+        "tokens": 107632
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent-no-supplemental",
+        "length": 16,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 3,
+        "median_cells": 6509,
+        "estimated_cost_usd": 0.31659,
+        "tokens": 101337
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent-no-supplemental",
+        "length": 32,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 7268,
+        "estimated_cost_usd": 0.3548175,
+        "tokens": 107655
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent-no-supplemental",
+        "length": 64,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 14208,
+        "estimated_cost_usd": 0.3944575,
+        "tokens": 108037
+      },
+      {
+        "model": "gpt-4o",
+        "method": "single-agent",
+        "length": 16,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 3,
+        "median_cells": 6509,
+        "estimated_cost_usd": 0.36666,
+        "tokens": 123651
+      },
+      {
+        "model": "gpt-4o",
+        "method": "single-agent",
+        "length": 32,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 7268,
+        "estimated_cost_usd": 0.44315000000000004,
+        "tokens": 146291
+      },
+      {
+        "model": "gpt-4o",
+        "method": "single-agent",
+        "length": 64,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 5,
+        "median_cells": 14208,
+        "estimated_cost_usd": 0.4264325,
+        "tokens": 129296
+      },
+      {
+        "model": "none",
+        "method": "sweep",
+        "length": 16,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 2,
+        "median_cells": 5710,
+        "estimated_cost_usd": 0,
+        "tokens": 0
+      },
+      {
+        "model": "none",
+        "method": "sweep",
+        "length": 32,
+        "n": 5,
+        "successes": 5,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0,
+        "median_cycles": 4,
+        "median_cells": 7268,
+        "estimated_cost_usd": 0,
+        "tokens": 0
+      },
+      {
+        "model": "none",
+        "method": "sweep",
+        "length": 64,
+        "n": 5,
+        "successes": 4,
+        "pass_at_1": 0.8,
+        "pass_at_5": 1.0,
+        "median_cycles": 6.5,
+        "median_cells": 10871.5,
+        "estimated_cost_usd": 0,
+        "tokens": 0
+      }
+    ],
+    "macro": [
+      {
+        "model": "gpt-4.1",
+        "method": "four-agent",
+        "tasks": 3,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0
+      },
+      {
+        "model": "gpt-4.1",
+        "method": "single-agent",
+        "tasks": 3,
+        "pass_at_1": 0.9333333333333333,
+        "pass_at_5": 1.0
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent",
+        "tasks": 3,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0
+      },
+      {
+        "model": "gpt-4o",
+        "method": "four-agent-no-supplemental",
+        "tasks": 3,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0
+      },
+      {
+        "model": "gpt-4o",
+        "method": "single-agent",
+        "tasks": 3,
+        "pass_at_1": 1.0,
+        "pass_at_5": 1.0
+      },
+      {
+        "model": "none",
+        "method": "sweep",
+        "tasks": 3,
+        "pass_at_1": 0.9333333333333333,
+        "pass_at_5": 1.0
+      }
+    ],
+    "resolved_models": {
+      "gpt-4.1": "gpt-4.1-2025-04-14",
+      "gpt-4o": "gpt-4o-2024-08-06"
+    },
+    "totals": {
+      "scheduled": 90,
+      "successes": 88,
+      "evaluation_estimated_cost_usd": 5.6753985,
+      "compatibility_estimated_cost_usd": 0.000288,
+      "accounted_tokens": 1955040
+    },
+    "limitations": "Three related dot-product tasks; five samples per task. pass@5 is saturated by any success. No physical timing, area, or general agent superiority claim."
+  },
+  "archive_sha256": "373e884ccafaa65d52d15b0f7d406cf12fab553dedb80b879ac88c7956c275ef"
+}

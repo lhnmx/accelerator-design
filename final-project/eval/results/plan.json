@@ -1,0 +1,956 @@
+{
+  "authorized_total_usd": 30,
+  "compatibility_cap_per_model_usd": 0.1,
+  "created_at": "2026-12-09T13:39:41.185839+00:00",
+  "digest": "ad5f2b203cf49da3d760282de110d8bf2480dee8550bf12c5de487738db4cd9b",
+  "heldout_policy": "Generate one common fresh seed only after ALL model and sweep selections are frozen.",
+  "implementation": {
+    "digest": "ec0a0e778a7abdf109c6a42ea473adec4561f753610b2fe5eb12db352621367a",
+    "files": {
+      "__init__.py": "17c6ec0454db8c45077cef00ca6fedd4d01f80f4c22c5b612596d8a7ef9bfd3a",
+      "__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+      "agents/__init__.py": "419000929173b54e23c57661b529282af0a94b5e551cceaa0729b353d842bf30",
+      "agents/context.py": "9e58723852509f74d5d348ed91e7b29acbc3289587e7d01baf98cac34738ac94",
+      "agents/methods.py": "b8edd8837bf0e72a6896bb9a8346d7a92295a8eac714dd04b7cb2977632e82be",
+      "agents/schemas.py": "fa86ec8386bac1813498da91d6ac48db3ca256b977b207c872178da9b5b7c4b1",
+      "baselines/__init__.py": "422c626a832a9886919b8aef265a5e153a4d7f944a0bbaf57bcdb5169a47e953",
+      "baselines/templates.py": "88fc3f93d90db689c0ba7fd4009a16769781ab831c744b0cb6ebcb0ac28efe04",
+      "cli.py": "482f16b74474647f0abb676356091e6797270db48e007f79948196b9b4d641c6",
+      "core/__init__.py": "daff57607cc6ced72ab4afa85053c27c707ccbd4a368741b87d362b2f151c24f",
+      "core/config.py": "44fff6a763e4cd003d07d8668d8400a13a8d7e6d8e7b4f9c63ccfd55071e5143",
+      "core/control.py": "522b9d8a7b1f73f9a107b53e073b72bcc4246a360489e048c034a67b4d65bbb5",
+      "core/controller.py": "6c5660443c3a23fa97911edbecb06402c50238c5fe99c5036483ae56ea356c93",
+      "core/llm.py": "0fd5e853b880de5c6174a0c1979c941493f44af3d2dda2554715f7645819ae1e",
+      "core/provenance.py": "39325afecee4700cf59199bda99ed635501885eb1bd90bf6ad6d9e3135617b94",
+      "core/records.py": "e8b54199e90cf3d373ef20897be93e9b9bf9b0ed75e12c481aa2ada46814c3a3",
+      "core/sessions.py": "e802a3f2b157764c48da3ba12d5506da84fd01b69f2a967e9849adb7a623e7fa",
+      "core/token_estimates.py": "01baef7d5a292bc4ecee18c47f1ff315842b7653c9889ae8b038dd4197e0e9fd",
+      "experiments.py": "349ee5845a84b648f7269fc19260ee8f1ebef3bd40798f8f03a0a2de7cd2f12b",
+      "final_project.py": "7fdec75ac31e2c1610c1ea5cfa7b1a8fb9d52f36f228dcfc727f1765f9d293a5",
+      "tools/__init__.py": "72ad3e47df57496c4c09f4d2d3f9bca893c04179ad895bd49c76fd4640f139e3",
+      "tools/evaluator.py": "f2d7fbd8e1930b5c681a7aa2663d0f0faa391196dc93d2171c4c129075a7d027",
+      "tools/process.py": "fa2d2d44e019290a5e22f9e06b3762773f80abdf81bd1e8b2d4faf72592de221",
+      "tools/reference.py": "280134a3e8a87b4919a203e4cf525190961cecce583bba6512ac301588506c42"
+    },
+    "runtime": {
+      "openai": "3.50.0",
+      "python": "3.14.10",
+      "tiktoken": "0.14.0"
+    },
+    "schema": 1
+  },
+  "maximum_eval_and_compatibility_usd": 22.7,
+  "models": {
+    "gpt-4.1": {
+      "input_usd_per_million": 2.0,
+      "output_usd_per_million": 8.0
+    },
+    "gpt-4o": {
+      "input_usd_per_million": 2.5,
+      "output_usd_per_million": 10.0
+    }
+  },
+  "parallel_workers": 3,
+  "prior_spend_reserved_usd": 3.6300675,
+  "run_cap_usd": 0.3,
+  "schedule": [
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r0-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r0-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r0-four-agent-no-supplemental",
+      "length": 16,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r0-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r0-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "none-n16",
+      "id": "none-n16-r0-sweep",
+      "length": 16,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r0-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r0-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r0-four-agent-no-supplemental",
+      "length": 32,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r0-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r0-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "none-n32",
+      "id": "none-n32-r0-sweep",
+      "length": 32,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r0-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r0-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r0-four-agent-no-supplemental",
+      "length": 64,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r0-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r0-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "none-n64",
+      "id": "none-n64-r0-sweep",
+      "length": 64,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 0,
+      "seed": 62000
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r1-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r1-four-agent-no-supplemental",
+      "length": 16,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r1-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r1-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "none-n16",
+      "id": "none-n16-r1-sweep",
+      "length": 16,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r1-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r1-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r1-four-agent-no-supplemental",
+      "length": 32,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r1-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r1-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "none-n32",
+      "id": "none-n32-r1-sweep",
+      "length": 32,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r1-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r1-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r1-four-agent-no-supplemental",
+      "length": 64,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r1-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r1-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "none-n64",
+      "id": "none-n64-r1-sweep",
+      "length": 64,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r1-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 1,
+      "seed": 62001
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r2-four-agent-no-supplemental",
+      "length": 16,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r2-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r2-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "none-n16",
+      "id": "none-n16-r2-sweep",
+      "length": 16,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r2-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r2-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r2-four-agent-no-supplemental",
+      "length": 32,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r2-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r2-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "none-n32",
+      "id": "none-n32-r2-sweep",
+      "length": 32,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r2-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r2-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r2-four-agent-no-supplemental",
+      "length": 64,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r2-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r2-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "none-n64",
+      "id": "none-n64-r2-sweep",
+      "length": 64,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r2-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r2-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 2,
+      "seed": 62002
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r3-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r3-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "none-n16",
+      "id": "none-n16-r3-sweep",
+      "length": 16,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r3-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r3-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r3-four-agent-no-supplemental",
+      "length": 16,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r3-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r3-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "none-n32",
+      "id": "none-n32-r3-sweep",
+      "length": 32,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r3-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r3-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r3-four-agent-no-supplemental",
+      "length": 32,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r3-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r3-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "none-n64",
+      "id": "none-n64-r3-sweep",
+      "length": 64,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r3-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r3-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r3-four-agent-no-supplemental",
+      "length": 64,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 3,
+      "seed": 62003
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r4-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "none-n16",
+      "id": "none-n16-r4-sweep",
+      "length": 16,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r4-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r4-single-agent",
+      "length": 16,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n16",
+      "id": "gpt-4o-n16-r4-four-agent-no-supplemental",
+      "length": 16,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4.1-n16",
+      "id": "gpt-4.1-n16-r4-four-agent",
+      "length": 16,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r4-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "none-n32",
+      "id": "none-n32-r4-sweep",
+      "length": 32,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r4-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r4-single-agent",
+      "length": 32,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n32",
+      "id": "gpt-4o-n32-r4-four-agent-no-supplemental",
+      "length": 32,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4.1-n32",
+      "id": "gpt-4.1-n32-r4-four-agent",
+      "length": 32,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r4-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4.1",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "none-n64",
+      "id": "none-n64-r4-sweep",
+      "length": 64,
+      "method": "sweep",
+      "model": "none",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r4-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r4-single-agent",
+      "length": 64,
+      "method": "single-agent",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4o-n64",
+      "id": "gpt-4o-n64-r4-four-agent-no-supplemental",
+      "length": 64,
+      "method": "four-agent-no-supplemental",
+      "model": "gpt-4o",
+      "repetition": 4,
+      "seed": 62004
+    },
+    {
+      "group": "gpt-4.1-n64",
+      "id": "gpt-4.1-n64-r4-four-agent",
+      "length": 64,
+      "method": "four-agent",
+      "model": "gpt-4.1",
+      "repetition": 4,
+      "seed": 62004
+    }
+  ],
+  "schema": 1,
+  "settings": {
+    "gpt-4.1": {
+      "alpha": 4.0,
+      "candidates": 6,
+      "command": "run",
+      "completion_tokens": 2048,
+      "cycle_limit": 256,
+      "dollars_per_run": 0.3,
+      "goal": "min-latency",
+      "input_usd_per_million": 2.0,
+      "iverilog": "iverilog",
+      "length": 16,
+      "live": true,
+      "max_artifact_mib": 128,
+      "max_log_mib": 16,
+      "method": "sweep",
+      "min_candidates": 3,
+      "model": "gpt-4.1",
+      "model_timeout": 60,
+      "output": "build",
+      "output_usd_per_million": 8.0,
+      "patience": 3,
+      "prompt": null,
+      "provider": "openai",
+      "random_cases": 100,
+      "response_format": "json_schema",
+      "resume": null,
+      "resume_dollar_limit": null,
+      "resume_token_limit": null,
+      "run_id": null,
+      "seed": 62000,
+      "synthesis_flow": "bounded",
+      "synthesis_timeout": 300,
+      "target_area": null,
+      "target_latency": 8,
+      "team": "final-project",
+      "tokens": 150000,
+      "tool_calls": 200,
+      "tool_timeout": 60,
+      "vvp": "vvp",
+      "wall_seconds": 300.0,
+      "yosys": "yosys"
+    },
+    "gpt-4o": {
+      "alpha": 4.0,
+      "candidates": 6,
+      "command": "run",
+      "completion_tokens": 2048,
+      "cycle_limit": 256,
+      "dollars_per_run": 0.3,
+      "goal": "min-latency",
+      "input_usd_per_million": 2.5,
+      "iverilog": "iverilog",
+      "length": 16,
+      "live": true,
+      "max_artifact_mib": 128,
+      "max_log_mib": 16,
+      "method": "sweep",
+      "min_candidates": 3,
+      "model": "gpt-4o",
+      "model_timeout": 60,
+      "output": "build",
+      "output_usd_per_million": 10.0,
+      "patience": 3,
+      "prompt": null,
+      "provider": "openai",
+      "random_cases": 100,
+      "response_format": "json_schema",
+      "resume": null,
+      "resume_dollar_limit": null,
+      "resume_token_limit": null,
+      "run_id": null,
+      "seed": 62000,
+      "synthesis_flow": "bounded",
+      "synthesis_timeout": 300,
+      "target_area": null,
+      "target_latency": 8,
+      "team": "final-project",
+      "tokens": 150000,
+      "tool_calls": 200,
+      "tool_timeout": 60,
+      "vvp": "vvp",
+      "wall_seconds": 300.0,
+      "yosys": "yosys"
+    }
+  },
+  "success": "Frozen feasible selection passes held-out; completed or budget_stopped run; latency <= N/2; cells <= 4*baseline."
+}

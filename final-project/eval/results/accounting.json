@@ -1,0 +1,21 @@
+{
+  "authorized_total_usd": 30,
+  "final_compatibility_estimated_cost_usd": 0.000288,
+  "final_evaluation_estimated_cost_usd": 5.6753985,
+  "pricing": "Configured standard rates; not an invoice. Cached-token discounts are not assumed.",
+  "prior_work": {
+    "compatibility_estimated_cost_usd": 0.000288,
+    "completed": 42,
+    "demo_estimated_cost_usd": 0.063105,
+    "development_estimated_cost_usd": 3.534557,
+    "heldout_executed": false,
+    "live_probes_estimated_cost_usd": 0.0321175,
+    "reason": "Ablation method was missing from controller agent-method checks: stopping and deduplication differed. No final comparison claim.",
+    "retained_uncertain_reservations": 0,
+    "scheduled": 90,
+    "status": "aborted_before_heldout",
+    "stopped_at": "2026-12-09T13:39:41.140461+00:00",
+    "total_prior_estimated_cost_usd": 3.6300675
+  },
+  "total_estimated_cost_usd": 9.305753999999999
+}

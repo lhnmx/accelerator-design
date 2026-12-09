@@ -1,0 +1,18 @@
+{
+  "original_repository": "https://github.com/ey2419/agentic-engineering-private",
+  "original_commit": "cf3237302f9e6f28770d36ab394bfdfc6db13dfe",
+  "author_and_date": "Ethan Yang <111118118+ey2419@users.noreply.github.com>\n2026-11-09T16:00:49-05:00",
+  "files": {
+    "spec.md": {
+      "original_path": "final-project/design/spec.md",
+      "git_blob": "4aff6e1ef5818ef585185866b73097024b0ed82f",
+      "copied_byte_for_byte": true
+    },
+    "design.md": {
+      "original_path": "final-project/design/design.md",
+      "git_blob": "9d0a1dda11f0f7bd07e2289d7bedb39bceafb7c0",
+      "copied_byte_for_byte": true
+    }
+  },
+  "verification_scope": "Verified against the local course Git object database. Remote access for the grader is not established by this record."
+}

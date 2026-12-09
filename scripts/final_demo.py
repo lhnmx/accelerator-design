@@ -87,7 +87,7 @@ def render():
         if second<10:
             text(46,145,'1  Define a measurable hardware task',30,heavy=True)
             lines=['Signed 8-bit dot product, N = 16; exact 32-bit result.',
-                   'Search six candidate attempts in a trusted RTL architecture space.',
+                   'Search up to six candidate attempts in a trusted RTL architecture space.',
                    'Require at most 8 cycles and at most 4× baseline generic cells.',
                    'Four roles: Orchestrator → Designer → Tester → Benchmarker.',
                    'The controller owns acceptance, measurements and spending limits.']
