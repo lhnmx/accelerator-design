@@ -16,10 +16,16 @@ shutil.copy2(source/'plan.json',output/'plan.json')
 prior=json.loads((output/'development-study-status.json').read_text())
 totals=report['totals']
 all_cost=prior['total_prior_estimated_cost_usd']+totals['evaluation_estimated_cost_usd']+totals['compatibility_estimated_cost_usd']
+demo_accounting=ROOT/'final-project/demo/accounting.json'
+additional_demo=json.loads(demo_accounting.read_text()) if demo_accounting.exists() else None
+if additional_demo:
+    all_cost+=additional_demo['additional_demo_estimated_cost_usd']
 accounting=dict(authorized_total_usd=30,prior_work=prior,
     final_evaluation_estimated_cost_usd=totals['evaluation_estimated_cost_usd'],
     final_compatibility_estimated_cost_usd=totals['compatibility_estimated_cost_usd'],
     total_estimated_cost_usd=all_cost,pricing='Configured standard rates; not an invoice. Cached-token discounts are not assumed.')
+if additional_demo:
+    accounting['additional_screen_demo']=additional_demo
 write_json(output/'accounting.json',accounting)
 
 def pct(value): return f'{100*value:.1f}%'

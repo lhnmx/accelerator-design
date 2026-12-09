@@ -21,7 +21,7 @@ The corrected study completed all 90 scheduled runs; 88 met the full success
 criterion. Both four-agent model arms achieved 100% task-average pass@1 and
 pass@5 on this small three-task set. Two baseline failures remain counted.
 Total estimated API spending, including canceled development, demo and red-team
-work, was $9.305754. These results do not establish general agent superiority.
+work, was $9.435994. These results do not establish general agent superiority.
 
 See the [development audit](eval/development-study.md) for the ablation-policy
 defect found and corrected before held-out evaluation, and the

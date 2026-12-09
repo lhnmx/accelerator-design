@@ -1,0 +1,31 @@
+{
+  "authorized_total_usd": 30,
+  "runs": [
+    {
+      "label": "discarded-video-take",
+      "run_id": "run-295bc2fcc468",
+      "status": "completed",
+      "accounted_tokens": 20756,
+      "estimated_cost_usd": 0.064565,
+      "cycles": 3,
+      "cells": 6509,
+      "selected_candidate_hash": "2286a7d157dec5aa4db74fbb1c6967216e1289e1849ae86549f6d9bac62ffde0",
+      "started_at": "2026-12-09T14:43:34.842876+00:00",
+      "frozen_at": "2026-12-09T14:44:06.116080+00:00"
+    },
+    {
+      "label": "published-video-take",
+      "run_id": "run-3ee7bf605263",
+      "status": "completed",
+      "accounted_tokens": 21071,
+      "estimated_cost_usd": 0.065675,
+      "cycles": 3,
+      "cells": 6509,
+      "selected_candidate_hash": "2286a7d157dec5aa4db74fbb1c6967216e1289e1849ae86549f6d9bac62ffde0",
+      "started_at": "2026-12-09T14:46:18.484265+00:00",
+      "frozen_at": "2026-12-09T14:46:48.185835+00:00"
+    }
+  ],
+  "additional_demo_estimated_cost_usd": 0.13024,
+  "narration": "Offline local inference; no paid speech API."
+}

@@ -1,0 +1,36 @@
+{
+  "language": "English",
+  "duration_seconds": 90,
+  "segments": [
+    {
+      "start": 0.4,
+      "end": 9.6,
+      "text": "This is ChipStudio, our four-agent accelerator design system. It turns a hardware goal into a tested design within explicit resource budgets."
+    },
+    {
+      "start": 10.0,
+      "end": 24.0,
+      "text": "I choose the workflow with four agents and G P T four O. The task is a sixteen-element dot product, with an eight-cycle target, a hardware resource limit, and a fifty-cent session budget. Then I start the run."
+    },
+    {
+      "start": 24.5,
+      "end": 48.5,
+      "text": "The orchestrator chooses the search strategy. The designer proposes architecture parameters, the tester adds checks, and the benchmarker interprets measured results. Trusted tools generate the hardware, run simulation, and synthesize the design. The controller checks correctness and constraints, tracks usage, and decides when to stop. These are live updates from the actual run."
+    },
+    {
+      "start": 49.0,
+      "end": 63.0,
+      "text": "The dashboard now shows the selected architecture, with measured values for cycles, logic depth, and generic cells. These measurements describe our simulation and synthesis setup; they do not establish physical chip speed or silicon area."
+    },
+    {
+      "start": 63.5,
+      "end": 77.0,
+      "text": "In All Attempts, we can compare every candidate with the baseline, including designs that exceed the resource limit. The activity view preserves the agents\u2019 decisions and tool feedback, so we can explain why the final design was selected."
+    },
+    {
+      "start": 77.5,
+      "end": 89.6,
+      "text": "Finally, Verilog R T L displays the actual selected hardware. The repository also saves the test benches, model transcripts, and tool logs, alongside separate held-out evaluations, a single-agent baseline, and an architecture ablation."
+    }
+  ]
+}

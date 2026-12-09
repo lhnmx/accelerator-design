@@ -47,7 +47,7 @@ With five attempts, pass@1 is the successful fraction and pass@5 is one if any a
 
 ## Cost and evidence
 
-The final study accounted for 1,955,040 tokens and $5.675399 in configured-rate API estimates, plus $0.000288 for compatibility. Including the canceled development study, demo and live red-team probes, the total estimate is **$9.305754**, below the $30 authorization.
+The final study accounted for 1,955,040 tokens and $5.675399 in configured-rate API estimates, plus $0.000288 for compatibility. Including the canceled development study, demo and live red-team probes, the total estimate is **$9.435994**, below the $30 authorization.
 
 See [machine-readable metrics](metrics.json), [frozen plan](plan.json), [full accounting](accounting.json), and [portable evidence](evidence.zip). The archive retains source snapshots, run records, model transcripts, testbenches, sources, logs, netlists and usage journals. Its verifier reconstructs the metrics from the original records without model calls.
 
