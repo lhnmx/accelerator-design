@@ -279,7 +279,7 @@ def heldout(manifest_path, base_config, seed, evaluator_factory=Evaluator):
     return output
 
 
-def summarize(manifest_path, outcomes_path):
+def summarize(manifest_path, outcomes_path, *, run_paths=None):
     manifest = json.loads(Path(manifest_path).read_text())
     evaluation = json.loads(Path(outcomes_path).read_text())
     unsigned = dict(manifest)
@@ -297,7 +297,8 @@ def summarize(manifest_path, outcomes_path):
     groups = defaultdict(list)
     source_runs = {}
     for entry in manifest["runs"]:
-        run = json.loads(Path(entry["run"]).read_text())
+        source_path = entry["run"] if run_paths is None else run_paths[entry["run"]]
+        run = json.loads(Path(source_path).read_text())
         verify_run(run)
         if run["selection_digest"] != entry["selection_digest"]:
             raise ValueError("Modified selection")

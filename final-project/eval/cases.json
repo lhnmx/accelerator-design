@@ -1,0 +1,53 @@
+[
+  {
+    "id": "dot-n16",
+    "length": 16,
+    "goal": "min-latency",
+    "target_latency": 8,
+    "resource_cap_multiplier": 4,
+    "repetitions": 5,
+    "development_seeds": [
+      62000,
+      62001,
+      62002,
+      62003,
+      62004
+    ],
+    "random_arithmetic_cases": 100,
+    "protocol_suite": "src/accelerator_design/tools/reference.py"
+  },
+  {
+    "id": "dot-n32",
+    "length": 32,
+    "goal": "min-latency",
+    "target_latency": 16,
+    "resource_cap_multiplier": 4,
+    "repetitions": 5,
+    "development_seeds": [
+      62000,
+      62001,
+      62002,
+      62003,
+      62004
+    ],
+    "random_arithmetic_cases": 100,
+    "protocol_suite": "src/accelerator_design/tools/reference.py"
+  },
+  {
+    "id": "dot-n64",
+    "length": 64,
+    "goal": "min-latency",
+    "target_latency": 32,
+    "resource_cap_multiplier": 4,
+    "repetitions": 5,
+    "development_seeds": [
+      62000,
+      62001,
+      62002,
+      62003,
+      62004
+    ],
+    "random_arithmetic_cases": 100,
+    "protocol_suite": "src/accelerator_design/tools/reference.py"
+  }
+]

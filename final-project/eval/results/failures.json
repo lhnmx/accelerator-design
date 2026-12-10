@@ -1,0 +1,20 @@
+[
+  {
+    "cycle_limit": 32,
+    "estimated_cost_usd": 0,
+    "heldout_status": "pass",
+    "run": "none-n64-r4-sweep",
+    "run_status": "completed",
+    "selected_cycles": 64,
+    "termination": "candidate_limit"
+  },
+  {
+    "cycle_limit": 16,
+    "estimated_cost_usd": 0.10893800000000001,
+    "heldout_status": "pass",
+    "run": "gpt-4.1-n32-r4-single-agent",
+    "run_status": "completed",
+    "selected_cycles": 32,
+    "termination": "stagnation"
+  }
+]

@@ -1,0 +1,2 @@
+FATAL: tb.sv:24: Timeout/arithmetic/handshake: case=1 expected=262144 actual=-4096 cycles=8
+       Time: 216000  Scope: tb.wait_complete

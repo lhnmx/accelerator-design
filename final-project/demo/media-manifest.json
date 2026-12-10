@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "kind": "continuous_dashboard_screen_recording",
+  "source_commit": "2d4bb039bfc59e28b7714056f9921b723540b313",
+  "recorded_run": "run-3ee7bf605263",
+  "duration_seconds": 90,
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "audio_sample_rate": 24000,
+  "video_sha256": "0b27282d031ef8914e71e759d2ba7150b0b9b48e97441def8c9c34f212b4cf9d",
+  "video_bytes": 3936170,
+  "raw_capture_sha256": "8497a51ac8275002f29e3c3d94caf383f24c5aef2f792885e9875f70698e215a",
+  "raw_capture_seconds": 120.01,
+  "render": {
+    "trim_seconds": [
+      0,
+      90
+    ],
+    "video_speed": 1,
+    "crop_xywh": [
+      52,
+      354,
+      3080,
+      1700
+    ],
+    "scale": [
+      1920,
+      1060
+    ],
+    "pad_xy": [
+      0,
+      10
+    ]
+  },
+  "narration": {
+    "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    "model_revision": "e7dd0585652209fa0d7783659aad4e8a324de11c",
+    "temperature": 0.6,
+    "seeds": [
+      73410,
+      73411,
+      73412,
+      73413,
+      73414,
+      73415
+    ],
+    "reference": "Author-authorized private voice sample, excluded from repository",
+    "script_sha256": "fb3fee36f2b58df9037fb2743443fea410021756c4d4da4c41b27d60a374a80e",
+    "alignment": [
+      {
+        "segment": 0,
+        "source_seconds": 8.96,
+        "tempo": 1,
+        "start": 0.4,
+        "end": 9.338666666666667
+      },
+      {
+        "segment": 1,
+        "source_seconds": 12.72,
+        "tempo": 1,
+        "start": 10.0,
+        "end": 22.713416666666667
+      },
+      {
+        "segment": 2,
+        "source_seconds": 21.68,
+        "tempo": 1,
+        "start": 24.5,
+        "end": 46.17325
+      },
+      {
+        "segment": 3,
+        "source_seconds": 13.84,
+        "tempo": 1,
+        "start": 49.0,
+        "end": 62.818666666666665
+      },
+      {
+        "segment": 4,
+        "source_seconds": 13.36,
+        "tempo": 1,
+        "start": 63.5,
+        "end": 76.83866666666667
+      },
+      {
+        "segment": 5,
+        "source_seconds": 13.84,
+        "tempo": 1.1438016528925625,
+        "start": 77.5,
+        "end": 89.56416666666667
+      }
+    ]
+  },
+  "evidence_sha256": "88726219070b6fcc918178e7964235d4561648662a8a3dd43356d39d7027435c",
+  "verification": {
+    "full_av_decode_passed": true,
+    "sampled_video_frames_seconds": [
+      5,
+      20,
+      35,
+      55,
+      66,
+      84
+    ],
+    "offline_speech_recognition_checked": true,
+    "evidence_file_digests_verified": 97,
+    "raw_voice_reference_excluded": true
+  }
+}

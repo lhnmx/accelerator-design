@@ -232,13 +232,14 @@ class LLMResponse:
     finish_reason: str
 
 class LLMService:
-    def __init__(self, tracker=None, model=None, client_factory=None, timeout=60):
+    def __init__(self, tracker=None, model=None, client_factory=None, timeout=60, transcript_path=None):
         self.tracker = tracker if tracker is not None else BudgetTracker()
         self.model = model or settings.openai_model
         self.client_factory = client_factory
         self.timeout = timeout
         self._client = None
         self._closed = False
+        self.transcript_path = Path(transcript_path) if transcript_path is not None else None
         if not self.model:
             raise ValueError("Select a model explicitly")
 
@@ -268,6 +269,12 @@ class LLMService:
             estimation['prompt_tokens_reserved'] += schema_allowance
         reservation = self.tracker.reserve(role, self.model, estimation["prompt_tokens_reserved"],
                                            max_completion_tokens, estimation=estimation)
+        def audit(event, **fields):
+            if self.transcript_path is not None:
+                self.transcript_path.parent.mkdir(parents=True, exist_ok=True)
+                with self.transcript_path.open('a') as stream:
+                    stream.write(json.dumps(dict(event=event, request=len(self.tracker.records),
+                        role=role, model=self.model, **fields), sort_keys=True) + '\n')
         # Reserve before constructing a client: denied requests are entirely local.
         try:
             if self._client is None:
@@ -279,13 +286,16 @@ class LLMService:
         try:
             options = ({"response_format": {"type": "json_schema", "json_schema": response_schema}}
                        if response_schema is not None else {"response_format": {"type": "json_object"}} if json_mode else {})
+            audit('request', messages=messages, temperature=temperature,
+                  max_completion_tokens=max_completion_tokens, options=options)
             response = client.chat.completions.create(
                 model=self.model, messages=messages, temperature=temperature,
                 max_completion_tokens=max_completion_tokens, timeout=self.timeout, **options)
-        except BaseException:
+        except BaseException as error:
             # Ctrl+C can interrupt a request after it reaches the provider.
             # Preserve its reservation and disallow another request on reuse.
             self.tracker.reconcile(reservation)
+            audit('transport_error', error_type=type(error).__name__)
             raise
         reported = getattr(response, "usage", None)
         reservation.resolved_model = response.model if isinstance(getattr(response, 'model', None), str) else None
@@ -296,4 +306,7 @@ class LLMService:
         if not response.choices:
             raise ValueError("Model response contains no choices")
         choice = response.choices[0]
+        audit('response', content=choice.message.content, finish_reason=choice.finish_reason,
+              response_id=reservation.response_id, resolved_model=reservation.resolved_model,
+              usage=asdict(usage))
         return LLMResponse(choice.message.content or "", usage, choice.finish_reason or "unknown")

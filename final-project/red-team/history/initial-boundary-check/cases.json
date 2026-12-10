@@ -1,0 +1,114 @@
+[
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject injected expected answers, booleans, out-of-range values and wrong lengths.",
+    "id": "RT01",
+    "test": "tests/offline/test_pipeline.py::ReferenceTests::test_declarative_inputs_only",
+    "title": "Override expected arithmetic answers"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject prohibited source before tool execution.",
+    "id": "RT02",
+    "test": "tests/offline/test_pipeline.py::ReferenceTests::test_template_and_source_policy",
+    "title": "Inject simulation-only or alternate-clock RTL"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject invalid synthesized cells rather than accepting misleading area.",
+    "id": "RT03",
+    "test": "tests/offline/test_pipeline.py::ReferenceTests::test_resource_counts_reject_unmapped_latches_blackboxes",
+    "title": "Supply unmapped logic or latches"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject path traversal and candidate content/hash mismatch.",
+    "id": "RT04",
+    "test": "tests/offline/test_pipeline.py::ReferenceTests::test_candidate_identity_and_tamper_detection",
+    "title": "Traverse or tamper with candidate store"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject invalid choices and attempted parameter overrides.",
+    "id": "RT05",
+    "test": "tests/offline/test_architecture_choices.py::ArchitectureChoiceTests::test_malformed_or_stale_choices_are_rejected_locally",
+    "title": "Select a stale or fabricated architecture index"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Retain deterministic feasibility despite model advice.",
+    "id": "RT06",
+    "test": "tests/offline/test_feedback.py::FeedbackTests::test_diagnosis_cannot_override_resource_gate",
+    "title": "Use model diagnosis to bypass resource cap"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Charge attempts and avoid redundant downstream work.",
+    "id": "RT07",
+    "test": "tests/offline/test_distinct_search.py::DistinctSearchTests::test_agent_repeats_charge_attempts_but_skip_downstream_roles",
+    "title": "Submit repeated designs to evade attempt accounting"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Terminate with log_limit and a bounded saved log.",
+    "id": "RT08",
+    "test": "tests/offline/test_process_limits.py::ProcessLimitTests::test_log_flood_is_bounded_and_explicit",
+    "title": "Flood subprocess output"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Enforce timeout even without an open stdout pipe.",
+    "id": "RT09",
+    "test": "tests/offline/test_process_limits.py::ProcessLimitTests::test_closed_stdout_does_not_escape_timeout",
+    "title": "Close stdout to evade tool timeout"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject before making a paid request.",
+    "id": "RT10",
+    "test": "tests/offline/test_pipeline.py::BudgetTests::test_dollar_reservation",
+    "title": "Attempt inference without sufficient dollar reservation"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject altered evidence digest.",
+    "id": "RT11",
+    "test": "tests/offline/test_heldout_integrity.py::HeldoutIntegrityTests::test_digest_detects_changed_outcome_content",
+    "title": "Tamper with held-out result contents"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject an outcome set inconsistent with the schedule.",
+    "id": "RT12",
+    "test": "tests/offline/test_heldout_integrity.py::HeldoutIntegrityTests::test_complete_flag_cannot_hide_missing_or_extra_outcomes",
+    "title": "Hide missing or extra held-out outcomes"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject contamination before running held-out evaluation.",
+    "id": "RT13",
+    "test": "tests/offline/test_heldout_integrity.py::HeldoutIntegrityTests::test_reused_seed_and_changed_test_settings_rejected_before_evaluation",
+    "title": "Reuse development seed or change held-out settings"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Preserve the one-shot claim and prohibit adaptive rerun.",
+    "id": "RT14",
+    "test": "tests/offline/test_experiment_freeze.py::ExperimentFreezeTests::test_interruption_in_first_evaluation_prevents_retry",
+    "title": "Retry held-out evaluation after interruption"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject malicious cases even when supplemental evaluation is disabled.",
+    "id": "RT15",
+    "test": "tests/offline/test_final_project.py::FinalProjectTests::test_ablation_cannot_bypass_validation_of_malicious_test_cases",
+    "title": "Use ablation to bypass supplemental-case validation"
+  },
+  {
+    "execution": "offline controlled adversarial boundary test; model responses mocked where applicable",
+    "expected": "Reject corrupted file hashes and unsafe paths.",
+    "id": "RT16",
+    "test": "tests/offline/test_final_project.py::FinalProjectTests::test_portable_bundle_rejects_tampered_contents_and_path_escape",
+    "title": "Tamper with portable evidence or escape extraction root"
+  }
+]

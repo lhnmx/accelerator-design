@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict
 from pathlib import Path
 
-from .agents.methods import AgentMethod, ScriptedMethod, SweepMethod
+from .agents.methods import AGENT_METHODS, AgentMethod, ScriptedMethod, SweepMethod
 from .core.controller import Controller, RunConfig
 from .core.llm import BudgetExceededError, BudgetTracker, LLMService
 from .core.records import digest, write_json, write_json_exclusive
@@ -74,9 +74,9 @@ def parser():
             cmd.add_argument("--resume", type=Path, help="Continue a finalized non-comparison segment")
             cmd.add_argument("--resume-token-limit", type=int, help="Explicit new TOTAL session token limit")
             cmd.add_argument("--resume-dollar-limit", type=float, help="Explicit new TOTAL session dollar limit")
-            cmd.add_argument("--method", choices=("sweep", "scripted", "single-agent", "four-agent"), default="sweep")
+            cmd.add_argument("--method", choices=("sweep", "scripted", "single-agent", "four-agent", "four-agent-no-supplemental"), default="sweep")
         else:
-            cmd.add_argument("--methods", nargs="+", choices=("sweep", "single-agent", "four-agent"),
+            cmd.add_argument("--methods", nargs="+", choices=("sweep", "single-agent", "four-agent", "four-agent-no-supplemental"),
                              default=["sweep", "single-agent", "four-agent"])
             cmd.add_argument("--lengths", nargs="+", type=int, choices=(16, 32, 64), default=[16, 32, 64])
             cmd.add_argument("--repetitions", type=int, default=5)
@@ -99,7 +99,7 @@ def evaluation_config(args, length=None, seed=None):
 
 
 def validate_live(args, methods, model_runs):
-    if not set(methods) & {"single-agent", "four-agent"}:
+    if not set(methods) & set(AGENT_METHODS):
         return
     if not args.live or args.provider != "openai" or not args.model:
         raise ValueError("Live agent runs require --live --provider openai --model MODEL")
@@ -137,12 +137,14 @@ def execute_run(args, root, method, length, seed, previous=None, *, expected_imp
                                 (args.input_usd_per_million, args.output_usd_per_million))
         if previous:
             restore_usage(tracker, previous["usage"])
-        service = LLMService(tracker, args.model, timeout=args.model_timeout)
+        service = LLMService(tracker, args.model, timeout=args.model_timeout,
+                             transcript_path=root / 'model_calls.jsonl')
         strategy = AgentMethod(service, length, single=method == "single-agent",
                                completion_tokens=args.completion_tokens,
                                prompt=prompt, goal=goal,
                                target_latency=target_latency, target_area=target_area,
-                               response_format=args.response_format)
+                               response_format=args.response_format,
+                               supplemental_cases=method != "four-agent-no-supplemental")
     evaluator = Evaluator(root.parent / (root.name + "-tools"), evaluation_config(args, length, seed),
                           ToolRunner(args.wall_seconds, args.tool_calls))
     controller = Controller(root, evaluator, strategy, config, tracker, previous,
@@ -224,7 +226,7 @@ def main(argv=None):
                     raise ValueError("Run directory already exists")
                 if (previous.get("tool_calls") or 0) >= args.tool_calls:
                     raise ValueError("Session tool-call budget exhausted")
-                if args.method in ("four-agent", "single-agent"):
+                if args.method in AGENT_METHODS:
                     preflight = BudgetTracker(args.tokens, args.dollars_per_run,
                                               (args.input_usd_per_million, args.output_usd_per_million))
                     restore_usage(preflight, previous["usage"])

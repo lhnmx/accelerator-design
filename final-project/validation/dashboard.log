@@ -1,0 +1,136 @@
+TAP version 13
+# Subtest: token reservation stop never implies dollar exhaustion
+ok 1 - token reservation stop never implies dollar exhaustion
+  ---
+  duration_ms: 17.408541
+  type: 'test'
+  ...
+# Subtest: old artifacts never invent missing reservation details
+ok 2 - old artifacts never invent missing reservation details
+  ---
+  duration_ms: 0.064583
+  type: 'test'
+  ...
+# Subtest: retained reservations and sweep costs stay distinct
+ok 3 - retained reservations and sweep costs stay distinct
+  ---
+  duration_ms: 0.088375
+  type: 'test'
+  ...
+# Subtest: unreadable journal makes checkpoint accounting explicitly incomplete
+ok 4 - unreadable journal makes checkpoint accounting explicitly incomplete
+  ---
+  duration_ms: 0.045083
+  type: 'test'
+  ...
+# Subtest: missing results stay unavailable while zero API cost stays zero
+ok 5 - missing results stay unavailable while zero API cost stays zero
+  ---
+  duration_ms: 17.283959
+  type: 'test'
+  ...
+# Subtest: workloads group methods without mutating server evidence
+ok 6 - workloads group methods without mutating server evidence
+  ---
+  duration_ms: 4.059459
+  type: 'test'
+  ...
+# Subtest: missing or mixed model evidence is never labeled verified
+ok 7 - missing or mixed model evidence is never labeled verified
+  ---
+  duration_ms: 0.071958
+  type: 'test'
+  ...
+# Subtest: published summaries never claim local raw-evidence verification
+ok 8 - published summaries never claim local raw-evidence verification
+  ---
+  duration_ms: 0.062541
+  type: 'test'
+  ...
+# Subtest: separate goals stay grouped before workload and method
+ok 9 - separate goals stay grouped before workload and method
+  ---
+  duration_ms: 0.101792
+  type: 'test'
+  ...
+# Subtest: constraint labels preserve both ceilings and never guess legacy limits
+ok 10 - constraint labels preserve both ceilings and never guess legacy limits
+  ---
+  duration_ms: 0.163291
+  type: 'test'
+  ...
+# Subtest: missing selection is never presented as a winner
+ok 11 - missing selection is never presented as a winner
+  ---
+  duration_ms: 0.372375
+  type: 'test'
+  ...
+# Subtest: unfinished historical attempts do not look active or measured
+ok 12 - unfinished historical attempts do not look active or measured
+  ---
+  duration_ms: 0.0825
+  type: 'test'
+  ...
+# Subtest: a skipped repeat is not presented as an interrupted evaluation
+ok 13 - a skipped repeat is not presented as an interrupted evaluation
+  ---
+  duration_ms: 0.033583
+  type: 'test'
+  ...
+# Subtest: final winner is not the first historical improvement
+ok 14 - final winner is not the first historical improvement
+  ---
+  duration_ms: 0.052709
+  type: 'test'
+  ...
+# Subtest: baseline stays selected when no candidate improves it
+ok 15 - baseline stays selected when no candidate improves it
+  ---
+  duration_ms: 0.077208
+  type: 'test'
+  ...
+# Subtest: exact measured snapshot wins among duplicates
+ok 16 - exact measured snapshot wins among duplicates
+  ---
+  duration_ms: 0.035291
+  type: 'test'
+  ...
+# Subtest: idle banner follows selected run, not a stale server result
+ok 17 - idle banner follows selected run, not a stale server result
+  ---
+  duration_ms: 0.100042
+  type: 'test'
+  ...
+# Subtest: a requested launch failure remains visible without a new run artifact
+ok 18 - a requested launch failure remains visible without a new run artifact
+  ---
+  duration_ms: 0.0335
+  type: 'test'
+  ...
+# Subtest: an interrupted worker is shown as failed rather than still running
+ok 19 - an interrupted worker is shown as failed rather than still running
+  ---
+  duration_ms: 0.215625
+  type: 'test'
+  ...
+# Subtest: external checkpoints refresh without claiming dashboard control
+ok 20 - external checkpoints refresh without claiming dashboard control
+  ---
+  duration_ms: 0.214583
+  type: 'test'
+  ...
+# Subtest: owned workers retain priority while viewing historical evidence
+ok 21 - owned workers retain priority while viewing historical evidence
+  ---
+  duration_ms: 0.065916
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 61.139042

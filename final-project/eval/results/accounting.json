@@ -1,0 +1,52 @@
+{
+  "additional_screen_demo": {
+    "additional_demo_estimated_cost_usd": 0.13024,
+    "authorized_total_usd": 30,
+    "narration": "Offline local inference; no paid speech API.",
+    "runs": [
+      {
+        "accounted_tokens": 20756,
+        "cells": 6509,
+        "cycles": 3,
+        "estimated_cost_usd": 0.064565,
+        "frozen_at": "2026-12-09T14:44:06.116080+00:00",
+        "label": "discarded-video-take",
+        "run_id": "run-295bc2fcc468",
+        "selected_candidate_hash": "2286a7d157dec5aa4db74fbb1c6967216e1289e1849ae86549f6d9bac62ffde0",
+        "started_at": "2026-12-09T14:43:34.842876+00:00",
+        "status": "completed"
+      },
+      {
+        "accounted_tokens": 21071,
+        "cells": 6509,
+        "cycles": 3,
+        "estimated_cost_usd": 0.065675,
+        "frozen_at": "2026-12-09T14:46:48.185835+00:00",
+        "label": "published-video-take",
+        "run_id": "run-3ee7bf605263",
+        "selected_candidate_hash": "2286a7d157dec5aa4db74fbb1c6967216e1289e1849ae86549f6d9bac62ffde0",
+        "started_at": "2026-12-09T14:46:18.484265+00:00",
+        "status": "completed"
+      }
+    ]
+  },
+  "authorized_total_usd": 30,
+  "final_compatibility_estimated_cost_usd": 0.000288,
+  "final_evaluation_estimated_cost_usd": 5.6753985,
+  "pricing": "Configured standard rates; not an invoice. Cached-token discounts are not assumed.",
+  "prior_work": {
+    "compatibility_estimated_cost_usd": 0.000288,
+    "completed": 42,
+    "demo_estimated_cost_usd": 0.063105,
+    "development_estimated_cost_usd": 3.534557,
+    "heldout_executed": false,
+    "live_probes_estimated_cost_usd": 0.0321175,
+    "reason": "Ablation method was missing from controller agent-method checks: stopping and deduplication differed. No final comparison claim.",
+    "retained_uncertain_reservations": 0,
+    "scheduled": 90,
+    "status": "aborted_before_heldout",
+    "stopped_at": "2026-12-09T13:39:41.140461+00:00",
+    "total_prior_estimated_cost_usd": 3.6300675
+  },
+  "total_estimated_cost_usd": 9.435993999999999
+}

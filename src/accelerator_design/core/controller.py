@@ -17,7 +17,7 @@ from ..baselines.templates import (
     render,
 )
 from ..tools.reference import validate_cases
-from ..agents.methods import SweepMethod
+from ..agents.methods import AGENT_METHODS, SweepMethod
 from .llm import BudgetExceededError
 from .control import control_lock, requested_control
 from .records import CandidateStore, digest, write_json
@@ -62,7 +62,7 @@ class RunConfig:
     def __post_init__(self):
         if not self.team or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in self.team):
             raise ValueError("Team must contain lowercase letters, digits, - or _")
-        if self.method not in ("four-agent", "single-agent", "sweep", "scripted"):
+        if self.method not in (*AGENT_METHODS, "sweep", "scripted"):
             raise ValueError("Unknown method")
         if self.length not in (16, 32, 64) or not 1 <= self.candidate_limit <= 1000:
             raise ValueError("Invalid run size")
@@ -328,7 +328,7 @@ class Controller:
             while len(self.records) < self.config.candidate_limit:
                 self.control_boundary()
                 policy_reason = self.stopping_reason()
-                if policy_reason and self.config.method in ("four-agent", "single-agent"):
+                if policy_reason and self.config.method in AGENT_METHODS:
                     reason = policy_reason
                     break
                 state = self.state()
@@ -338,7 +338,7 @@ class Controller:
                     self.set_phase("orchestrator", f"Attempt {len(self.records)+1}: deciding next action")
                     action = self.guarded_call(self.method.action, state)
                     if action.get("action") == "stop":
-                        if self.config.method not in ("four-agent", "single-agent"):
+                        if self.config.method not in AGENT_METHODS:
                             reason = "search_space_exhausted" if type(self.method) is SweepMethod else "explicit_stop"
                             break
                         self.data.setdefault("stop_recommendations", []).append({"after_attempt": len(self.records),
@@ -412,7 +412,7 @@ class Controller:
                     )
                     candidate = self.store.create(source)
                     attempt.update(candidate_hash=candidate, proposal=proposal)
-                    if self.config.method in ("four-agent", "single-agent"):
+                    if self.config.method in AGENT_METHODS:
                         prior = next((a for a in reversed(self.records[:-1])
                                       if a.get('candidate_hash') == candidate and a.get('result')), None)
                         baseline_repeat = candidate == self.data['baseline']['candidate_hash']
