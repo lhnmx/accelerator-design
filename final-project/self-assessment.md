@@ -1,36 +1,15 @@
 # Self-assessment — Ethan Yang
 
-Draft for author review.
+The main lesson I take from this project is that a working multi-agent system and a better design method are two different things. Our system can propose hardware architectures, evaluate them, and select a feasible design, but completing that workflow does not automatically show that four agents are better than one. The comparison with a parameter sweep was useful because it gave us a simple alternative against which to judge the additional complexity.
 
-The most useful lesson from this project is that a working multi-agent loop and a
-better design method are two different things. The agents can propose a design,
-test it, measure it, and explain their next step, but that sequence alone does
-not show that four agents are better than one. In our earlier comparison, the
-four-agent method did not beat the free sweep on median cycle latency. That
-result matters because it changes what the project can reasonably claim: we
-built a controlled hardware-search workflow, while its advantage over simpler
-search remains something to test.
+I suggested the hardware-accelerator direction and helped develop the project into an iterative design-and-evaluation workflow. One issue we encountered was that the orchestrator could stop after a single candidate even when the run allowed more exploration. I helped improve that behavior through minimum-exploration and stopping rules, feedback for unsuccessful designs, and checks against repeated RTL proposals. The work also included restricting Designer choices to currently available architectures and giving agents clearer information about which lane configurations could satisfy the cycle target.
 
-My work focused on the evaluation and agent-search pipeline: trusted RTL
-architectures, deterministic selection, budget accounting, separate agent
-contexts, comparison runs, and evidence reporting. The difficult part was making
-the results mean what they appeared to mean. A candidate that passes arithmetic
-can still violate the resource or cycle limit. A failed run still consumes money.
-A report that leaves out failures can look stronger without the system actually
-improving. These details are part of the experiment, not just implementation work
-around it.
+I also helped develop the dashboard’s functionality alongside Minh’s interface work. My work included the Pause, Continue, and Stop workflow, preserving budgets across continued sessions, showing the actual saved Verilog, selecting different vector lengths, and inspecting method comparisons. These features made the dashboard more useful for understanding an ongoing experiment and reviewing its results. Clear stopping reasons and accurate metric labels were particularly important because a user should be able to tell why a run ended and what its measurements actually mean.
 
-I also see limits in the task we chose. Our agents search a small template space;
-they are not designing arbitrary accelerators. Generic cell counts and cycle
-counts help compare candidates, but they do not establish physical area, clock
-speed, or energy savings. Separating agent contexts is an architectural choice,
-not proof that the extra coordination is useful. The same caution applies to a
-high pass rate on a small set of related dot-product tasks.
+Another part of my contribution was the evaluation and reliability work. This included comparisons between the four-agent system, the shared-context single-agent baseline, and the parameter sweep; the final evaluation across GPT-4o and GPT-4.1; and the supplemental-test ablation. I helped improve the surrounding checks for frozen selections, independent held-out evaluation, and token and cost accounting when requests or workers fail. That work made the results more inspectable and helped keep unsuccessful runs visible in the final report.
 
-If I continued this project, I would focus on identifying when an agent decision
-actually helps. I would use more task configurations, repeated matched
-comparisons, and component ablations before increasing the number of agents.
-I would also make evidence export part of the workflow from the beginning.
-Keeping logs on one machine is useful during development, but it is not enough
-for someone else to inspect or reproduce the result. A stronger next version
-would make its successes, failures, costs, and limitations equally easy to see.
+The evaluation clarified the difference between correctness and success. A design can calculate the correct answer while missing the latency target or exceeding the resource cap. The final study had 88 successful runs out of 90, and both unsuccessful runs remained in the results. The supplemental-test ablation showed no improvement in success rate or median cycles, which gave us a reason to question which components were actually helping. The stopping-policy defect found during the earlier study also showed how easily an implementation difference can confound an experiment.
+
+I also worked on making the demonstration better reflect the implemented system. When the earlier video was mostly slides, I asked for a recording showing the actual dashboard workflow, from configuring and starting a run to comparing candidates and inspecting the selected Verilog. This reinforced the importance of showing evidence that supports the project’s claims.
+
+The project still has clear limitations. The agents search a small, trusted template space, and the three evaluation tasks are closely related. Cycle counts and generic cells are useful comparison measures, but they do not establish physical chip speed, area, or energy savings. If I continued the project, I would prioritize broader tasks, more informative component comparisons, and a deeper understanding of the hardware tradeoffs. I would also make the connection between each reported claim and its supporting evidence easier to follow.
